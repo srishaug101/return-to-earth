@@ -369,7 +369,7 @@
       <ul class="why">${!late && how !== 'safe' ? `<li>The safe site was ${safeSite}. ${inc.damage}</li>` : ''}${solved}</ul>`);
     $('endRace').hidden = state.race.filter(c => c.size).length < 2;
     put('endTrack', track(state.race));
-    $('endHome').textContent = hosting ? 'Go to the dashboard' : game.live ? 'Leave this crew' : 'Back to the start';
+    $('endHome').textContent = hosting ? 'Go to the dashboard' : game.live ? 'Leave this crew' : trying ? 'Back to all games' : 'Back to the start';
     show('end');
     if (!game.live) Backend.practice.clear();
   }
@@ -502,18 +502,24 @@
     drawHosting();
     game.watch(receive);
   }
+  // Someone trying the game alone goes back to the shelf, and any real room they are in is left as it was.
+  let trying = false;
   function leave() {
     Sound.stop();
     if (game) game.stop();
+    if (trying) { location.href = './'; return; }
     game = null; state = null; mission = null; closing = false; hosting = false; kept = null;
     $('hostAgain').textContent = 'Close this room';
     store.del('rte-seat'); store.del('rte-host');
     drawHosting();
     home();
   }
-  function home() {
+  function unfinished() {
     const saved = Backend.practice.saved();
-    $('practiceBack').hidden = !(saved && saved.start && saved.crew && saved.crew.finished === null && (Date.now() - saved.start) / 1000 + saved.crew.penalty < saved.minutes * 60);
+    return saved && saved.start && saved.crew && saved.crew.finished === null && (Date.now() - saved.start) / 1000 + saved.crew.penalty < saved.minutes * 60 ? saved : null;
+  }
+  function home() {
+    $('practiceBack').hidden = !unfinished();
     if (Backend.ready) drawLogin();
     show('home');
   }
@@ -634,7 +640,14 @@
   const seat = store.get('rte-seat'), host = store.get('rte-host');
   const wanted = invited && invited[1].toUpperCase();
   const reopen = location.hash.match(/^#room-([a-z]{5})$/i);
-  if (Backend.ready && Backend.login.email && reopen) openRoom(reopen[1].toUpperCase());
+  if (/^#try(ing)?$/.test(location.hash)) {
+    // #try is always a new mission. Reloading the page part way through carries on with the same one.
+    const saved = location.hash === '#trying' ? unfinished() : null;
+    trying = true;
+    history.replaceState(null, '', '#trying');
+    if (saved) enter(Backend.practice(saved), true);
+    else { Backend.practice.clear(); enter(Backend.practice()); game.begin(); }   // no lobby: straight into the story
+  } else if (Backend.ready && Backend.login.email && reopen) openRoom(reopen[1].toUpperCase());
   else if (Backend.ready && Backend.login.email && host && (!wanted || wanted === host.code)) openRoom(host.code);
   else if (Backend.ready && seat && (!wanted || wanted === seat.code)) enter(Backend.live(seat.code, seat.me));
   else { home(); if (location.hash === '#host') $('hostBox').scrollIntoView(); }
