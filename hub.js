@@ -20,6 +20,16 @@
 
   // ---------- Signed in or not ----------
   // Every game's page starts a solo game for anyone who arrives with #try.
+  // Someone who went home in the middle of a real game can get back to their crew.
+  async function seated() {
+    let seat = null;
+    try { seat = JSON.parse(localStorage.getItem('rte-seat')); } catch (e) { /* no seat saved */ }
+    if (!seat || !seat.code || !Backend.ready) return;
+    try {
+      const game = await pageFor(seat.code);
+      $('openText').textContent = `You’re still in room ${seat.code}`; $('openGo').textContent = 'Back to your crew'; $('openGo').href = `${game}#join-${seat.code}`; $('open').hidden = false;
+    } catch (e) { /* that room has closed */ }
+  }
   async function draw() {
     const on = Boolean(login.email);
     $('door').hidden = on; $('hello').hidden = !on; $('open').hidden = true;
@@ -29,11 +39,12 @@
       <div style="display:flex;flex-wrap:wrap;gap:12px 14px"><a class="btn${on ? '' : ' go'}" href="${esc(g.page)}#try" style="order:${on ? 1 : 0}">Try the game</a><a class="btn${on ? ' go' : ''}" href="${esc(g.page)}${on ? '#host' : ''}">${on ? `Host ${esc(g.title)}` : 'See how it works'}</a></div>
       <p>Try it on your own, with two crewmates played by the computer. No account or room code needed.</p></div></article>`).join('')
       + '<div class="game next"><h3>More games are on the way</h3><p>New stories will appear on this shelf.</p></div>';
-    if (!on) return;
+    if (!on) return seated();
     try {
       const code = await Backend.rpc('rte_my_room', {}, true);
       const game = code && await pageFor(code);
-      if (game) { $('openText').textContent = `Your room ${code} is still open`; $('openGo').href = `${game}#room-${code}`; $('open').hidden = false; }
+      if (game) { $('openText').textContent = `Your room ${code} is still open`; $('openGo').textContent = 'Go to your room'; $('openGo').href = `${game}#room-${code}`; $('open').hidden = false; }
+      else await seated();
     } catch (e) { if (!login.email) { draw(); $('err').textContent = e.message; } }
   }
 
@@ -97,6 +108,8 @@
   $('logout').onclick = async () => { await login.stop(); tab('in'); draw(); };
 
   // ---------- First load ----------
+  // Solo games are never kept once someone is back here, however they got here.
+  addEventListener('pageshow', () => Backend.practice.clear());
   // The video file is added separately. Without it, the space closes up.
   $('film').querySelector('source').onerror = () => { $('watch').hidden = true; };
   $('doorArt').innerHTML = Art.hero();
