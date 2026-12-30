@@ -36,14 +36,10 @@ alter table rte_rooms add column if not exists mode text not null default 'hall'
 alter table rte_rooms drop constraint if exists rte_rooms_crew_count_check;
 alter table rte_rooms add constraint rte_rooms_crew_count_check check (crew_count between 0 and 40);
 
--- Organizers log in. Only people listed here can open and run rooms, so a stranger
--- who manages to create an account still cannot host. To add someone, create their
--- login under Authentication > Users, then run (with their email):
---   insert into rte_organizers select id from auth.users where email = 'name@example.com';
-create table if not exists rte_organizers (
-  user_id uuid primary key references auth.users on delete cascade
-);
-alter table rte_organizers enable row level security;
+-- Anyone with an account can host. Players never need one.
+drop table if exists rte_organizers cascade;
+-- One set of rooms serves every game on the site; this says which game a room is for.
+alter table rte_rooms add column if not exists game text not null default 'return-to-earth';
 alter table rte_rooms add column if not exists owner uuid references auth.users on delete cascade;
 alter table rte_rooms add column if not exists closed boolean not null default false;
 alter table rte_rooms drop column if exists host_key;
@@ -90,9 +86,19 @@ create or replace function rte_need_organizer() returns void
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Log in to host'; end if;
-  if not exists (select 1 from rte_organizers where user_id = auth.uid()) then
-    raise exception 'This login is not set up as an organizer yet';
+  if not exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null) then
+    raise exception 'Confirm your email first. Check your inbox for the link';
   end if;
+end $$;
+
+-- Which game is this room code for? Lets one join box serve every game.
+create or replace function rte_find(p_code text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare g text;
+begin
+  select game into g from rte_rooms where code = p_code and not closed;
+  if g is null then raise exception 'There is no open room with that code'; end if;
+  return g;
 end $$;
 
 -- Host: the room this organizer has open, if any, so they can return to it on any device.
@@ -115,6 +121,9 @@ language plpgsql security definer set search_path = public as $$
 declare r rte_rooms; letters text := 'BCDFGHJKLMNPQRSTVWXZ'; c text;
 begin
   perform rte_need_organizer();
+  if (select count(*) from rte_rooms where owner = auth.uid() and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'You have opened a lot of rooms today. Try again tomorrow';
+  end if;
   delete from rte_rooms where created_at < now() - interval '2 days';
   loop
     c := '';
@@ -376,7 +385,7 @@ do $$ begin
   grant execute on function rte_create(int), rte_my_room(), rte_close(text), rte_start(text), rte_split(text, int),
     rte_open_rooms(text, int), rte_move(text, int, int, int), rte_roster(text) to authenticated;
   -- Players only need a room code.
-  grant execute on function rte_join(text, text), rte_pick(uuid, int), rte_view(uuid), rte_state(text, int),
+  grant execute on function rte_find(text), rte_join(text, text), rte_pick(uuid, int), rte_view(uuid), rte_state(text, int),
     rte_say(uuid, text), rte_name(uuid, text), rte_answer(uuid, int, boolean, text), rte_hint(uuid, int, int),
     rte_vote(uuid, int), rte_away(uuid, int, boolean) to anon, authenticated;
 end $$;

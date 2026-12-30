@@ -4,7 +4,7 @@ A team game for online meetings. Crews of 2 to 10 people each see different clue
 
 ## Try it without setup
 
-Open `index.html` in a browser and choose **Fly the practice mission**.
+Open `earth.html` in a browser and choose **Fly the practice mission**.
 
 ## Turn on real crews
 
@@ -20,19 +20,27 @@ Open `index.html` in a browser and choose **Fly the practice mission**.
 2. In the repository's settings, open Pages and publish from the `main` branch, root folder.
 3. GitHub shows your site's address after a minute or two.
 
-**3. Organizer login**
+**3. Accounts**
 
-1. In Supabase, under Authentication, turn off new sign-ups and set the Site URL to your site's address.
-2. Under Authentication > Users, add a user with the organizer's email and a password.
-3. In the SQL Editor, run this with their email: `insert into rte_organizers select id from auth.users where email = 'name@example.com';`
+1. In Supabase, under Authentication, set the Site URL to your site's address and allow new users to sign up.
+2. Choose how to check emails. With **Confirm email** on, Supabase only sends to your own project team until you add an email provider (custom SMTP). With it off, new accounts work straight away but nobody proves the address is theirs.
 
-Repeat steps 2 and 3 for each extra organizer. Players never need an account.
+Anyone with an account can host. Players never need one.
+
+**4. The video**
+
+Save the exported video as `how-it-works.mp4` beside `index.html`. Without it, the video section stays hidden.
+
+## Add a game
+
+1. Build its page beside `earth.html`.
+2. Add an entry to `games.js`. The shelf, room codes and logins pick it up from there.
 
 Already ran `setup.sql` before? Run the new one again. It keeps your data.
 
 ## Run a session
 
-1. Open the site, log in under **Host a race** and choose **Open a room**. Paste the link into the meeting chat.
+1. Log in on the front page, choose **Host Return to Earth**, then **Open a room**. Paste the link into the meeting chat.
 2. Everyone joins that one room with just a name.
 3. Pick a crew size and press **Split into crews**. Use **Move someone** or **Shuffle again** to adjust.
 4. In Teams, create the same number of breakout rooms and let people choose their own room. Each person's screen says which number to join.
@@ -58,7 +66,9 @@ If someone drops off the call, a crewmate presses **Dropped out** beside their n
 
 | File | What it does |
 | --- | --- |
-| `index.html` | Every screen and its styling |
+| `index.html`, `hub.js` | The front page: accounts, room codes and the game shelf |
+| `games.js` | The list of games |
+| `earth.html` | Every Return to Earth screen and its styling |
 | `app.js` | Runs the game on screen |
 | `mission.js` | Story, clues, puzzles and endings |
 | `art.js` | All the illustrations |

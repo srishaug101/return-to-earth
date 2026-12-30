@@ -416,7 +416,7 @@
     const done = begun && crewed.every(isOver), order = begun ? ranked(crewed) : state.race;
     const seat = store.get('rte-seat');
     $('hostCode').textContent = state.code;
-    $('hostLink').textContent = game.sample ? 'Your invite link appears here' : `${location.href.split('#')[0]}#join-${state.code}`;
+    $('hostLink').textContent = game.sample ? 'Your invite link appears here' : `${new URL('./', location.href).href}#join-${state.code}`;
     $('hostHead').textContent = done ? 'Everyone is down' : begun ? 'The mission is under way' : 'Your room is open';
     put('hostGuide', done ? (!crewed.length ? '<p>Nobody joined this mission.</p>' : result(order[0]) === 'lost' ? '<h2>No ship made it home</h2><p>Every crew is safe in a lifeboat.</p>'
       : `<h2>${esc(crewName(order[0]))} ${order[0].name && /[^s]s$/.test(order[0].name) ? 'win' : 'wins'}</h2><p>Safe landings come first, then rough ones. Ties go to the fastest time, including penalties.</p>`)
@@ -567,13 +567,13 @@
     } catch (err) { $('joinErr').textContent = err.message; }
   };
   // ---------- Organizer login ----------
-  function drawLogin(choose) {
-    const on = Boolean(Backend.login.email) && !choose;
-    $('passForm').hidden = !choose;
-    $('loginForm').hidden = on || Boolean(choose);
+  // Logging in happens on the front page. The browser remembers it here.
+  function drawLogin() {
+    const on = Boolean(Backend.login.email);
+    $('loginAsk').hidden = on;
     $('hostForm').hidden = !on;
     $('hostBack').hidden = true;
-    $('hostWho').textContent = Backend.login.email || '';
+    $('hostWho').textContent = Backend.login.name || Backend.login.email || '';
     if (on) findRoom();
   }
   // An organizer can pick up their open room again, even on another computer.
@@ -602,30 +602,6 @@
     try { await fn(); } catch (err) { $('hostErr').textContent = err.message; }
     button.disabled = false;
   }
-  $('loginForm').onsubmit = e => {
-    e.preventDefault();
-    hostStep(e.target, async () => {
-      await Backend.login.start($('loginEmail').value.trim(), $('loginPass').value);
-      $('loginPass').value = '';
-      drawLogin();
-    });
-  };
-  $('passForm').onsubmit = e => {
-    e.preventDefault();
-    hostStep(e.target, async () => {
-      await Backend.login.password($('newPass').value);
-      $('newPass').value = '';
-      drawLogin();
-      $('hostNote').textContent = 'Password saved. You are logged in.';
-    });
-  };
-  $('forgot').onclick = () => {
-    if (!$('loginEmail').reportValidity()) return;
-    hostStep($('loginForm'), async () => {
-      await Backend.login.forgot($('loginEmail').value.trim());
-      $('hostNote').textContent = 'If that email belongs to an organizer, a reset link is on its way.';
-    });
-  };
   $('logout').onclick = async () => { await Backend.login.stop(); $('hostErr').textContent = ''; $('hostNote').textContent = ''; drawLogin(); };
   $('hostForm').onsubmit = e => {
     e.preventDefault();
@@ -639,6 +615,8 @@
   $('practiceBack').onclick = () => { enter(Backend.practice(Backend.practice.saved()), true); };
 
   // ---------- First load ----------
+  // The video file is added separately. Without it, the space closes up.
+  $('film').querySelector('source').onerror = () => { $('watch').hidden = true; };
   $('heroArt').innerHTML = Art.hero();
   $('gauge').innerHTML = Art.gauge;
   $('howList').innerHTML = [
@@ -649,19 +627,15 @@
   ].map(([p, t]) => `<li>${Art.panel(p, 2)}<p>${t}</p></li>`).join('');
   document.querySelectorAll('[data-off]').forEach(el => { el.hidden = Backend.ready; });
   $('practiceBox').classList.toggle('first', !Backend.ready);
-  if (!Backend.ready) for (const f of ['joinForm', 'hostBox']) $(f).querySelectorAll('input,select,button').forEach(el => { el.disabled = el.id !== 'sampleGo'; });
+  if (!Backend.ready) for (const f of ['joinForm', 'hostForm']) $(f).querySelectorAll('input,select,button').forEach(el => { el.disabled = true; });
   const invited = location.hash.match(/^#join-([a-z]{5})$/i);
   if (invited) $('joinCode').value = invited[1].toUpperCase();
 
-  const arrived = Backend.ready ? Backend.login.arrived() : null;
   const seat = store.get('rte-seat'), host = store.get('rte-host');
   const wanted = invited && invited[1].toUpperCase();
-  if (arrived) {
-    home();
-    drawLogin(arrived.choose);
-    $('hostErr').textContent = arrived.error || '';
-    $('hostBox').scrollIntoView();
-  } else if (Backend.ready && Backend.login.email && host && (!wanted || wanted === host.code)) openRoom(host.code);
+  const reopen = location.hash.match(/^#room-([a-z]{5})$/i);
+  if (Backend.ready && Backend.login.email && reopen) openRoom(reopen[1].toUpperCase());
+  else if (Backend.ready && Backend.login.email && host && (!wanted || wanted === host.code)) openRoom(host.code);
   else if (Backend.ready && seat && (!wanted || wanted === seat.code)) enter(Backend.live(seat.code, seat.me));
-  else home();
+  else { home(); if (location.hash === '#host') $('hostBox').scrollIntoView(); }
 }

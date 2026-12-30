@@ -17,7 +17,8 @@
     session = data && data.access_token ? {
       token: data.access_token, refresh: data.refresh_token,
       until: Date.now() + Number(data.expires_in || 3600) * 1000,
-      email: data.user ? data.user.email : session && session.email
+      email: data.user ? data.user.email : session && session.email,
+      name: data.user ? (data.user.user_metadata || {}).name || '' : session ? session.name : ''
     } : null;
     try {
       if (session) localStorage.setItem(LOGIN, JSON.stringify(session)); else localStorage.removeItem(LOGIN);
@@ -36,7 +37,11 @@
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
     const said = data.msg || data.error_description || data.message || '';
-    const error = new Error(/invalid login/i.test(said) ? 'That email and password don’t match.' : res.status === 429 ? 'Too many tries. Wait a minute, then try again.' : said || 'That didn’t work. Try again.');
+    const error = new Error(/invalid login/i.test(said) ? 'That email and password don’t match.'
+      : /already registered/i.test(said) ? 'That email already has an account. Log in instead.'
+      : /signups? not allowed|signups? (is|are) disabled/i.test(said) ? 'New accounts aren’t open yet. Ask the site’s owner for one.'
+      : /not confirmed/i.test(said) ? 'Confirm your email first. Check your inbox for the link.'
+      : /not authorized|email rate limit|sending confirmation/i.test(said) ? 'We couldn’t send the confirmation email. Ask the site’s owner to check the email settings.' : res.status === 429 ? 'Too many tries. Wait a minute, then try again.' : said || 'That didn’t work. Try again.');
     error.status = res.status;
     throw error;
   }
@@ -51,27 +56,42 @@
     }
     return session.token;
   }
+  const home = () => new URL('./', location.href).href;   // the front door, where emails lead back to
   const login = {
     get email() { return session && session.email; },
+    get name() { return session && session.name; },
+    // True when the account is ready to use, false when the email has to be confirmed first.
+    async create(name, email, password) {
+      const data = await auth(`signup?redirect_to=${encodeURIComponent(home())}`, { email, password, data: { name } });
+      if (data.access_token) keep(data);
+      return Boolean(data.access_token);
+    },
     async start(email, password) { keep(await auth('token?grant_type=password', { email, password })); },
+    // After an email link: fill in who this is.
+    async who() {
+      const user = await auth('user', null, 'GET', await token());
+      session.email = user.email; session.name = (user.user_metadata || {}).name || '';
+      try { localStorage.setItem(LOGIN, JSON.stringify(session)); } catch (e) { /* private browsing */ }
+    },
     async stop() {
       const old = session;
       keep(null);
       if (old) await auth('logout?scope=local', null, 'POST', old.token).catch(() => {});
     },
-    forgot: email => auth(`recover?redirect_to=${encodeURIComponent(location.href.split('#')[0])}`, { email }),
+    forgot: email => auth(`recover?redirect_to=${encodeURIComponent(home())}`, { email }),
     // The link in a reset or invitation email comes back with a short session after the #.
     arrived() {
       const back = new URLSearchParams(location.hash.slice(1));
       if (back.get('error_description')) { history.replaceState(null, '', location.pathname); return { error: 'That link has expired or was already used. Ask for a new one.' }; }
-      if (!back.get('access_token') || !['recovery', 'invite'].includes(back.get('type'))) return null;
+      if (!back.get('access_token') || !['recovery', 'invite', 'signup'].includes(back.get('type'))) return null;
       keep(Object.fromEntries(back));
       history.replaceState(null, '', location.pathname);
-      return { choose: true };
+      return { choose: back.get('type') !== 'signup' };
     },
     async password(password) {
       const user = await auth('user', { password }, 'PUT', await token());
       session.email = user.email;
+      session.name = (user.user_metadata || {}).name || '';
       try { localStorage.setItem(LOGIN, JSON.stringify(session)); } catch (e) { /* private browsing */ }
     }
   };
