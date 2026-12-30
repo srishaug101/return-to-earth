@@ -1,0 +1,145 @@
+// Every sound is made in code, so there are no audio files to load.
+//   Sound.play(name)  - a short effect
+//   Sound.scene(name) - an intro scene, which keeps going until the next one or Sound.stop()
+(function () {
+  'use strict';
+  let ctx, master, hiss, scene = null, muted = false;
+  try { muted = localStorage.getItem('rte-muted') === 'true'; } catch (e) { /* private browsing */ }
+
+  function wake() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 1;
+      const squash = ctx.createDynamicsCompressor();
+      squash.threshold.value = -14; squash.ratio.value = 8;
+      const level = ctx.createGain();
+      level.gain.value = .62; // headroom, so the big impacts do not distort
+      master.connect(squash).connect(level).connect(ctx.destination);
+      hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+  // Phones only allow sound after a tap, so every tap makes sure it is on.
+  addEventListener('pointerdown', () => { try { wake(); } catch (e) { /* no audio here */ } });
+
+  function shape(node, bus, at, dur, vol, attack) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + attack);
+    if (dur > 6) g.gain.setValueAtTime(vol, at + dur - 1); // backgrounds hold steady
+    g.gain.exponentialRampToValueAtTime(.0001, at + dur);
+    node.connect(g).connect(bus);
+  }
+  function tone(bus, type, from, to, at, dur, vol, attack = .01, cut = 0) {
+    const o = ctx.createOscillator(), t = ctx.currentTime + at;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    let out = o;
+    if (cut) { out = ctx.createBiquadFilter(); out.frequency.value = cut; o.connect(out); }
+    shape(out, bus, t, dur, vol, attack);
+    o.start(t); o.stop(t + dur + .05);
+  }
+  function noise(bus, filter, from, to, at, dur, vol, attack = .01, q = 1) {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), t = ctx.currentTime + at;
+    n.buffer = hiss; n.loop = true;
+    f.type = filter; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    n.connect(f);
+    shape(f, bus, t, dur, vol, attack);
+    n.start(t, Math.random()); n.stop(t + dur + .05);
+  }
+  const LONG = 40; // seconds of background in each scene
+  const powerDown = (b, at) => { tone(b, 'sawtooth', 420, 28, at, 1.6, .2, .02, 900); tone(b, 'triangle', 840, 40, at, 1.4, .14); };
+  const siren = (b, at, vol) => { for (let t = at; t < LONG; t += 1.1) { tone(b, 'square', 640, 660, t, .5, vol, .03, 1500); tone(b, 'square', 455, 440, t + .55, .5, vol, .03, 1500); } };
+  const boom = (b, at) => { tone(b, 'sine', 150, 28, at, 2, .95); noise(b, 'lowpass', 3500, 70, at, 1.6, .8); };
+
+  const SCENES = {
+    // Quiet: engine hum, a slow chord, a blinking console.
+    cruise(b) {
+      tone(b, 'sawtooth', 55, 55, 0, LONG, .3, 1.2, 190); tone(b, 'sawtooth', 82.8, 82.8, 0, LONG, .2, 1.6, 230);
+      noise(b, 'lowpass', 420, 420, 0, LONG, .1, 1.5);
+      for (let t = .3; t < LONG; t += 8) [[220, 277.2, 329.6], [196, 246.9, 293.7]].forEach((c, i) => c.forEach(f => tone(b, 'triangle', f, f, t + i * 4, 4.6, .055, 1.6)));
+      for (let t = 1; t < LONG; t += 2.6) { tone(b, 'sine', 1320, 1320, t, .16, .07); tone(b, 'sine', 1320, 1320, t + .22, .5, .025); }
+    },
+    // Whoosh, impact, ringing metal, then air screaming out.
+    breach(b) {
+      noise(b, 'bandpass', 260, 4200, 0, .62, .75, .5, 1.4); boom(b, .58);
+      [311, 487, 733, 1171].forEach((f, i) => tone(b, 'square', f, f * .985, .6 + i * .03, 1.5 - i * .2, .09));
+      [.95, 1.2, 1.32, 1.7, 1.95].forEach((t, i) => tone(b, 'triangle', 1500 - i * 190, 900 - i * 90, t, .12, .16));
+      noise(b, 'highpass', 2600, 1700, .9, LONG, .2, .5); noise(b, 'bandpass', 1500, 900, .9, LONG, .16, .5, 6);
+      powerDown(b, 1.7); siren(b, 3.2, .06);
+    },
+    // Fizzing wires, a whoomp, then crackling.
+    fire(b) {
+      [0, .13, .2, .42, .5].forEach(t => { noise(b, 'highpass', 3000, 5000, t, .06, .4); tone(b, 'sawtooth', 110, 90, t, .07, .22); });
+      noise(b, 'lowpass', 120, 1500, .55, .5, .8, .35); boom(b, .95);
+      noise(b, 'lowpass', 340, 260, 1.1, LONG, .34, .6);
+      for (let t = 1.1; t < LONG; t += .05 + Math.random() * .22) noise(b, 'bandpass', 900 + Math.random() * 3600, 700, t, .025 + Math.random() * .05, .16 + Math.random() * .4, .003, 2);
+      powerDown(b, 2); siren(b, 3.4, .055);
+    },
+    // A rising shimmer, the wave hits, static and dying screens.
+    flare(b) {
+      [196, 247, 294, 392].forEach(f => tone(b, 'sine', f, f * 5, 0, 1.75, .13, 1.4));
+      noise(b, 'bandpass', 300, 6500, 0, 1.75, .5, 1.6, 2); boom(b, 1.7);
+      for (let i = 0; i < 9; i++) { const t = 1.75 + i * .13 + Math.random() * .06; tone(b, 'sawtooth', 1900 - i * 150, 90, t, .09, .2); noise(b, 'highpass', 2500, 5000, t, .07, .32); }
+      powerDown(b, 2.5);
+      tone(b, 'sawtooth', 50, 50, 3, LONG, .16, .5, 300);
+      for (let t = 3; t < LONG; t += .2 + Math.random() * .7) noise(b, 'bandpass', 2400, 1500, t, .05 + Math.random() * .25, .2, .01, 1.5);
+      siren(b, 4.2, .05);
+    },
+    // Siren, heartbeat and a voice breaking up over the radio.
+    alert(b) {
+      noise(b, 'bandpass', 1800, 1500, 0, .3, .4, .01, 2);
+      for (let i = 0; i < 9; i++) { const f = 190 + Math.random() * 130; tone(b, 'sawtooth', f, f * (.75 + Math.random() * .5), .3 + i * .16, .15, .3, .02, 1100); }
+      noise(b, 'bandpass', 1800, 1500, 1.8, .22, .35, .01, 2);
+      siren(b, 0, .13);
+      for (let t = .2; t < LONG; t += 1.1) { tone(b, 'sine', 95, 42, t, .24, .75); tone(b, 'sine', 80, 38, t + .25, .22, .5); }
+      tone(b, 'sawtooth', 41, 41, 0, LONG, .3, .8, 160);
+    }
+  };
+
+  const EFFECTS = {
+    right: b => [392, 523, 784].forEach((f, i) => tone(b, 'triangle', f, f, i * .13, .4, .3)),
+    wrong: b => { tone(b, 'sawtooth', 160, 70, 0, .55, .4, .01, 900); noise(b, 'lowpass', 900, 100, 0, .4, .4); },
+    tick: b => { tone(b, 'square', 900, 500, 0, .03, .1); noise(b, 'highpass', 3000, 3000, 0, .02, .12); },
+    work: b => { tone(b, 'sine', 120, 34, 0, 1, .8); [196, 294, 392].forEach((f, i) => tone(b, 'triangle', f, f, .05 + i * .1, .7, .22)); },
+    // An uneasy breath through a mask, then a warning tone.
+    air: b => { noise(b, 'bandpass', 500, 1400, 0, .7, .5, .4, 2); noise(b, 'bandpass', 1100, 350, .8, .9, .4, .3, 2); [0, .25, .5].forEach(t => tone(b, 'square', 880, 880, t, .13, .16, .01, 2000)); },
+    beep: b => { tone(b, 'square', 990, 990, 0, .09, .1, .01, 2000); tone(b, 'sine', 80, 40, 0, .25, .6); },
+    home: b => [392, 494, 587, 784].forEach((f, i) => tone(b, 'triangle', f, f, i * .16, .9, .28)),
+    lost: b => [294, 277, 220, 147].forEach((f, i) => tone(b, 'triangle', f, f, i * .28, 1, .3))
+  };
+
+  function stop() {
+    if (!scene) return;
+    const old = scene, t = ctx.currentTime;
+    scene = null;
+    old.gain.setValueAtTime(old.gain.value, t);
+    old.gain.linearRampToValueAtTime(0, t + .3);
+    setTimeout(() => old.disconnect(), 400);
+  }
+
+  window.Sound = {
+    play(name) { try { wake(); EFFECTS[name](master); } catch (e) { /* sound is optional */ } },
+    scene(name) {
+      try {
+        wake(); stop();
+        scene = ctx.createGain();
+        scene.connect(master);
+        SCENES[name](scene);
+      } catch (e) { /* sound is optional */ }
+    },
+    stop() { try { stop(); } catch (e) { /* sound is optional */ } },
+    get muted() { return muted; },
+    toggle() {
+      muted = !muted;
+      try { localStorage.setItem('rte-muted', muted); } catch (e) { /* private browsing */ }
+      if (master) master.gain.value = muted ? 0 : 1;
+    }
+  };
+})();
