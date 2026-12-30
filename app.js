@@ -452,7 +452,8 @@
   // A host who also plays can move between the dashboard and their crew.
   let kept = null; // puzzle work in progress while the host looks at the dashboard
   function drawHosting() {
-    $('hosting').hidden = !(hosting && store.get('rte-seat'));
+    $('toDash').hidden = $('toCrew').hidden = !(hosting && store.get('rte-seat'));
+    $('homeNote').textContent = !game || game.sample ? '' : hosting ? 'Your room stays open' : game.live ? '' : 'Going home ends this game';
     $('toDash').setAttribute('aria-pressed', Boolean(game && game.host));
     $('toCrew').setAttribute('aria-pressed', Boolean(game && !game.host));
   }
@@ -465,6 +466,15 @@
     enter(toCrew ? Backend.live(seat.code, seat.me) : Backend.live(seat.code, null));
     if (toCrew && kept) { draft = kept.draft; drawnStage = kept.stage; }
   }
+  // Home is on every screen. A solo game is wiped. A host's room and a player's seat are kept, unless the player's mission is over.
+  $('goHome').onclick = () => {
+    Sound.stop();
+    if (game && game.live && !hosting && !$('end').hidden) store.del('rte-seat');
+    if (game) game.stop();
+    Backend.practice.clear();
+  };
+  // Coming back with the browser's Forward button must not bring a wiped game back.
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   $('toDash').onclick = () => swap(false);
   $('toCrew').onclick = () => swap(true);
   $('playForm').onsubmit = async e => {
