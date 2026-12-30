@@ -40,7 +40,6 @@ svg{display:block;width:100%}.defs{position:absolute;width:0;height:0}[hidden]{d
 #home .art{position:relative;height:min(64vh,620px);min-height:390px;border-bottom:8px solid var(--ink);overflow:hidden}
 #home .art svg{position:absolute;inset:0;height:100%}
 #home h1{position:absolute;left:max(16px,calc(50% - 604px));top:20px;font-size:clamp(46px,10vw,112px);line-height:.95;color:var(--white);-webkit-text-stroke:clamp(6px,1.2vw,14px) var(--ink);paint-order:stroke fill}
-#home .all{position:absolute;right:max(16px,calc(50% - 604px));top:20px;background:var(--white)}
 #home .say{position:absolute;left:max(16px,calc(50% - 604px));bottom:18px;max-width:min(440px,calc(100% - 32px));background:var(--white);border:var(--line);padding:12px 16px;font-weight:600}
 #home .ways{background:var(--coral);border-bottom:8px solid var(--ink)}
 #home .ways>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-block:28px}
@@ -56,8 +55,9 @@ svg{display:block;width:100%}.defs{position:absolute;width:0;height:0}[hidden]{d
 @media(max-width:860px){#home .ways>div{grid-template-columns:minmax(0,1fr)}#home .how ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){#home .how ol{grid-template-columns:minmax(0,1fr)}}
 </style>
+<nav id="hosting" aria-label="Site"><div><a class="btn" id="goHome" href="./">Home</a><button id="toDash" hidden>Dashboard</button><button id="toCrew" hidden>My crew</button><span id="homeNote"></span></div></nav>
 <main id="home" class="view">
-  <div class="art"><div id="heroArt"></div><a class="btn all" href="./">All games</a><h1>Return<br>to Earth</h1>
+  <div class="art"><div id="heroArt"></div><h1>Return<br>to Earth</h1>
     <p class="say">Your ship is broken, the air is running out, and no one on board knows the whole story.</p></div>
   <div class="ways"><div class="page">
     <form class="box" id="joinForm"><h2>Join a mission</h2>
@@ -97,7 +97,8 @@ svg{display:block;width:100%}.defs{position:absolute;width:0;height:0}[hidden]{d
 .team .parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:14px;line-height:1.25;margin-top:4px}.team .parts b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
 .team .state b{display:inline-block;padding:2px 10px;border:3px solid var(--ink)}.team .safe{background:var(--mint)}.team .rough{background:var(--peach)}.team .lost{background:var(--ink);color:var(--white)}
 .team .state{font-variant-numeric:tabular-nums}
-#hosting{background:var(--mint);border-bottom:var(--line)}#hosting>div{max-width:1240px;margin:auto;padding:8px 16px;display:flex;gap:8px}#hosting button[aria-pressed=true]{background:var(--ink);color:var(--white)}
+#hosting{position:sticky;top:0;z-index:6;height:56px;background:var(--mint);border-bottom:var(--line)}#hosting>div{max-width:1240px;margin:auto;padding:4px 16px;display:flex;gap:8px;align-items:center}#hosting :is(a,button){min-height:44px;padding:5px 14px;background:var(--white)}#hosting button[aria-pressed=true]{background:var(--ink);color:var(--white)}
+#hosting :focus-visible{outline-offset:-6px;outline-color:var(--ink);box-shadow:none}#homeNote{margin-left:auto;text-align:right;font-weight:600;font-size:15px;line-height:1.15}@media(max-width:560px){#hosting button:not([hidden])~#homeNote{display:none}}
 #moveForm{border-top:3px solid var(--ink);padding-top:14px;max-width:640px}#moveForm .row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto!important}
 summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decoration:underline;text-underline-offset:4px}details p{margin-bottom:10px}
 .team .names{grid-column:2/-1;font-size:15px;line-height:1.4}
@@ -105,7 +106,6 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 @media(max-width:760px){.team{grid-template-columns:36px minmax(0,1fr)}.team>.go4,.team>.state{grid-column:1/-1}}
 @media(max-width:760px){#host .top{grid-template-columns:minmax(0,1fr)}}
 </style>
-<nav id="hosting" aria-label="Host" hidden><div><button id="toDash">Dashboard</button><button id="toCrew">My crew</button></div></nav>
 <main id="host" class="view" hidden><div class="page">
   <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><p class="link" id="hostLink"></p></div>
     <div class="box"><div id="hostGuide"></div><form id="sortForm"><h3 id="sortHead"></h3><div class="row"><label for="sortSize">People in each crew<select id="sortSize"></select></label><button class="go" id="sortGo"></button></div><p id="sortNote"></p>
@@ -116,12 +116,12 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 </div></main>
 
 <style>
-#lobby .page{display:grid;gap:16px;min-height:100vh;align-content:center;max-width:860px}
+#lobby .page{display:grid;gap:16px;min-height:calc(100vh - 56px);align-content:center;max-width:860px}
 .folk{display:flex;flex-wrap:wrap;gap:12px;margin:0;padding:0;list-style:none}.folk li{width:92px;text-align:center;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
 .face{width:72px;margin:0 auto 4px}
 #lobbyRooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}#lobbyRooms:empty{display:none}#lobbyRooms button{padding:8px;line-height:1.2}#lobbyRooms small{display:block;font-weight:400}
 #lobbyFolk.many li{width:58px;font-size:13px}#lobbyFolk.many .face{width:44px}#lobbyFolk{max-height:46vh;overflow-y:auto}
-#story .page{max-width:900px;display:grid;gap:16px;min-height:100vh;align-content:center}
+#story .page{max-width:900px;display:grid;gap:16px;min-height:calc(100vh - 56px);align-content:center}
 #story .frame{border:8px solid var(--white);outline:4px solid var(--ink);position:relative}
 #story .frame svg{aspect-ratio:10/7;max-height:62vh}
 #storyFrame::after{content:"";position:absolute;inset:0;background:var(--coral);opacity:0;pointer-events:none}
@@ -140,7 +140,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 
 <style>
 #game{background:var(--plum)}
-#bar{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--white);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:6px max(16px,calc(50% - 604px))}
+#bar{position:sticky;top:56px;z-index:5;background:var(--ink);color:var(--white);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:6px max(16px,calc(50% - 604px))}
 #gauge{grid-row:1/3;width:92px}#needle{transform-origin:50px 58px;transition:transform .6s}#airText{line-height:1.2}#airState{white-space:nowrap}
 #clock{text-align:right;font:400 27px/1 'Dela Gothic One',Impact,sans-serif;font-variant-numeric:tabular-nums}
 #air{height:26px;border:3px solid var(--white);position:relative}#air i{display:block;height:100%;background:var(--mint);transition:width .6s}#air::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),var(--ink) calc(5% - 2px) 5%)}
