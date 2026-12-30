@@ -19,13 +19,15 @@
   $('tabNew').onclick = () => tab('new');
 
   // ---------- Signed in or not ----------
+  // Every game's page starts a solo game for anyone who arrives with #try.
   async function draw() {
     const on = Boolean(login.email);
     $('door').hidden = on; $('hello').hidden = !on; $('open').hidden = true;
     $('helloName').textContent = login.name ? `Welcome, ${login.name}` : 'Welcome';
     $('pick').textContent = on ? 'What are you hosting today?' : 'Pick a game';
     $('games').innerHTML = GAMES.map(g => `<article class="game"><div class="pic">${g.art()}</div><div class="in"><h3>${esc(g.title)}</h3><p>${esc(g.about)}</p><ul>${g.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
-      <a class="btn go" href="${esc(g.page)}${on ? '#host' : ''}">${on ? `Host ${esc(g.title)}` : `Look inside ${esc(g.title)}`}</a></div></article>`).join('')
+      <div style="display:flex;flex-wrap:wrap;gap:12px 14px"><a class="btn${on ? '' : ' go'}" href="${esc(g.page)}#try" style="order:${on ? 1 : 0}">Try the game</a><a class="btn${on ? ' go' : ''}" href="${esc(g.page)}${on ? '#host' : ''}">${on ? `Host ${esc(g.title)}` : 'See how it works'}</a></div>
+      <p>Try it on your own, with two crewmates played by the computer. No account or room code needed.</p></div></article>`).join('')
       + '<div class="game next"><h3>More games are on the way</h3><p>New stories will appear on this shelf.</p></div>';
     if (!on) return;
     try {
