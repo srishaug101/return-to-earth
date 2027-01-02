@@ -107,7 +107,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 @media(max-width:760px){#host .top{grid-template-columns:minmax(0,1fr)}}
 </style>
 <main id="host" class="view" hidden><div class="page">
-  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><p class="link" id="hostLink"></p></div>
+  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><button type="button" id="copyCode">Copy code</button><p class="link" id="hostLink"></p><button type="button" id="copyLink">Copy link</button></div>
     <div class="box"><div id="hostGuide"></div><form id="sortForm"><h3 id="sortHead"></h3><div class="row"><label for="sortSize">People in each crew<select id="sortSize"></select></label><button class="go" id="sortGo"></button></div><p id="sortNote"></p>
       <details><summary>Has Teams already split people up?</summary><p>Tell the game how many breakout rooms you have. People then tap the number of the room they are in.</p><div class="row"><label for="pickCount">Breakout rooms<select id="pickCount"></select></label><button type="button" id="pickGo">Let people pick</button></div></details></form>
       <button class="go" id="hostStart">Start the mission</button><form id="playForm"><h3>Play too</h3><p>You join like everyone else and get put in a crew. This dashboard never shows answers, and you can come back to it at any time.</p>
@@ -156,7 +156,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 .glyph{display:inline-block;width:34px;height:34px;vertical-align:middle;fill:none;stroke:var(--ink);stroke-width:3.6;stroke-linejoin:round;stroke-linecap:round;background:var(--peach);border:2px solid var(--ink);margin:1px 2px}
 .ask{display:flex;flex-wrap:wrap;gap:8px}.ask button{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 6px}.ask .face{width:40px;margin:0}
 #map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:6px solid var(--ink);border-radius:16px 56px 56px 16px/16px 50% 50% 16px;overflow:hidden;background:var(--ink);gap:4px}
-#map button{border:0;min-height:76px;padding:4px;font-weight:600;font-size:clamp(13px,3.6vw,16px);line-height:1.15}#map button:nth-child(4n){padding-right:14px}#map button.on{background:var(--coral)}#map button.no{background:#cdbfd6;text-decoration:line-through}
+#map button{border:0;min-height:76px;padding:4px;font-weight:600;font-size:clamp(13px,3.6vw,16px);line-height:1.15}#map button:nth-child(4n){padding-right:14px}#map button.no{background:linear-gradient(to top right,#0000 calc(50% - 2px),#1c0b2b88 calc(50% - 2px) calc(50% + 2px),#0000 calc(50% + 2px)),#cdbfd6;text-decoration:line-through}#map button.on{background-color:var(--coral)}.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.modes button+button{border-left:0}.modes button.on{background:var(--ink);color:var(--white)}
 .ends{max-width:none;display:flex;justify-content:space-between;font-weight:600;margin-top:-8px}
 .lock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;background:var(--ink);padding:8px 8px 4px;color:var(--white);text-align:center}
 .lock button{width:100%;min-height:44px;padding:0;border:0;background:var(--orchid);display:grid;place-items:center}.lock button svg{width:20px;fill:none;stroke:var(--white);stroke-width:3.4}
@@ -184,7 +184,7 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
       <section class="box"><h3>Crew board</h3><ul id="log" aria-live="polite" style="margin-top:10px"></ul>
         <form id="sayForm"><input id="sayText" maxlength="280" aria-label="Share an idea with your crew" placeholder="Share an idea" autocomplete="off"><button>Share</button></form></section>
       <section class="box" id="raceBox"><h3 style="margin-bottom:12px">The race home</h3><div class="track" id="raceTrack"></div></section>
-      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" style="margin-top:14px"><div class="row"><label for="gameName">Rename your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
+      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" id="gameNaming" style="margin-top:14px"><div class="row"><label for="gameName">Name your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
 </main>
 
 <style>
@@ -195,10 +195,18 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 <p class="err" id="gameErr" role="alert" style="position:fixed;left:0;right:0;bottom:0;z-index:8"></p>
 <div id="toast" role="status" hidden></div>
 
+<style>
+/* Each puzzle fits on the first screen: less padding, and controls beside the picture. */
+#game .page{padding-top:10px}#bar{padding-block:4px}#task{gap:10px;padding:12px 16px}#task h2{font-size:clamp(22px,3vw,28px);line-height:1.1}#task p{line-height:1.35;max-width:none}#task .once{padding:7px 12px}#task>.plain{min-height:36px;padding-block:4px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}.pick{display:grid;gap:10px}@media(max-width:560px){.duo{grid-template-columns:minmax(0,1fr)}}
+.dials{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.dials>div{display:grid;gap:8px}.dial{padding-top:8px;gap:4px 8px}.dial p{font-size:16px}@media(max-width:560px){.dials{grid-template-columns:minmax(0,1fr)}#cockpit,#cockpit+.ends{display:none}}#map button{min-height:64px}
+</style>
+
 <script src="config.js"></script>
 <script src="mission.js"></script>
 <script src="art.js"></script>
 <script src="sound.js"></script>
+<script async src="success-sound.js"></script>
 <script src="earth-sounds.js"></script>
 <script src="backend.js"></script>
 <script src="games.js"></script>

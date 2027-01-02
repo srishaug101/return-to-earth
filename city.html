@@ -107,7 +107,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 @media(max-width:760px){#host .top{grid-template-columns:minmax(0,1fr)}}
 </style>
 <main id="host" class="view" hidden><div class="page">
-  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><p class="link" id="hostLink"></p></div>
+  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><button type="button" id="copyCode">Copy code</button><p class="link" id="hostLink"></p><button type="button" id="copyLink">Copy link</button></div>
     <div class="box"><div id="hostGuide"></div><form id="sortForm"><h3 id="sortHead"></h3><div class="row"><label for="sortSize">People in each crew<select id="sortSize"></select></label><button class="go" id="sortGo"></button></div><p id="sortNote"></p>
       <details><summary>Has Teams already split people up?</summary><p>Tell the game how many breakout rooms you have. People then tap the number of the room they are in.</p><div class="row"><label for="pickCount">Breakout rooms<select id="pickCount"></select></label><button type="button" id="pickGo">Let people pick</button></div></details></form>
       <button class="go" id="hostStart">Start the rescue</button><form id="playForm"><h3>Play too</h3><p>You join like everyone else and get put in a crew. This dashboard never shows answers, and you can come back to it at any time.</p>
@@ -184,7 +184,7 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
       <section class="box"><h3>Crew board</h3><ul id="log" aria-live="polite" style="margin-top:10px"></ul>
         <form id="sayForm"><input id="sayText" maxlength="280" aria-label="Share an idea with your crew" placeholder="Share an idea" autocomplete="off"><button>Share</button></form></section>
       <section class="box" id="raceBox"><h3 style="margin-bottom:12px">The race against the tide</h3><div class="track" id="raceTrack"></div></section>
-      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" style="margin-top:14px"><div class="row"><label for="gameName">Rename your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
+      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" id="gameNaming" style="margin-top:14px"><div class="row"><label for="gameName">Name your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
 </main>
 
 <style>
@@ -205,10 +205,17 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 .ask-for{font:400 clamp(21px,3.4vw,30px)/1.2 'Dela Gothic One',Impact,sans-serif;background:#9cc4b2;border:var(--line);padding:14px 16px;max-width:none;text-align:center}
 .card .glyph{width:46px;height:46px;background:#9cc4b2}.hint .glyph{background:#9cc4b2}
 .slots,.stones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.slots button,.stones button{display:grid;justify-items:center;align-content:center;gap:2px;padding:8px 2px;line-height:1.2}.slots .glyph,.blank{width:56px;height:56px;margin:0;border:0;background:none}.blank{font:400 34px/56px 'Dela Gothic One',Impact,sans-serif;opacity:.5}.stones button{background:#9cc4b2}.stones .glyph{width:44px;height:44px;margin:0;border:0;background:none}.stones small{font-weight:600;font-size:14px}.slots b{font-size:clamp(13px,3.6vw,17px)}.slots button{padding-inline:0}
-#tunnels{width:min(100%,520px);justify-self:center;border:var(--line)}.trail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.trail>div{background:var(--mint);border:3px solid var(--ink);padding:10px 12px}.trail h3{margin-bottom:6px}@media(max-width:560px){.trail{grid-template-columns:minmax(0,1fr)}}
+#tunnels{width:100%;border:var(--line)}.trail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}.trail .pick{display:grid;gap:12px}@media(max-width:560px){.trail{grid-template-columns:minmax(0,1fr)}#tunnels{width:min(100%,300px);justify-self:center}}
 .doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.doors button{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center;padding:10px 6px;font-weight:600}.doors svg{width:54px}.rule{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 #tune{width:min(100%,520px);justify-self:center;border:var(--line)}.bells{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.bells button{display:grid;justify-items:center;align-content:end;padding:8px 1px;min-height:112px}.bells svg{max-width:100%}.bells b{font-size:20px}
 .cargo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.cargo button{display:grid;justify-items:center;align-content:start;padding:8px 4px 10px;line-height:1.25}.cargo svg{width:min(96px,90%)}.cargo small{font-weight:600;font-size:14.5px}
+</style>
+
+<style>
+/* Each puzzle fits on the first screen: less padding, and controls beside the picture. */
+#game .page{padding-top:10px}#bar{padding-block:4px}#task{gap:10px;padding:12px 16px}#task h2{font-size:clamp(22px,3vw,28px);line-height:1.1}#task p{line-height:1.35;max-width:none}#task .once{padding:7px 12px}#task>.plain{min-height:36px;padding-block:4px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}.pick{display:grid;gap:10px}@media(max-width:560px){.duo{grid-template-columns:minmax(0,1fr)}}
+.ask-for{padding:8px 12px;font-size:clamp(20px,2.6vw,26px)}.slots .glyph,.blank{width:48px;height:48px}.blank{line-height:48px}.slots button{padding-block:5px}.stones button{padding:5px 0}@media(min-width:561px){.stones{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}}#tune{width:100%}.bells button{min-height:92px}.cargo{gap:8px}.cargo svg{width:min(74px,80%)}.cargo button{padding:4px 4px 6px}
 </style>
 
 <script src="config.js"></script>
@@ -216,6 +223,7 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 <script src="city.js"></script>
 <script src="city-art.js"></script>
 <script src="sound.js"></script>
+<script async src="success-sound.js"></script>
 <script async src="city-sounds.js"></script>
 <script src="backend.js"></script>
 <script src="games.js"></script>

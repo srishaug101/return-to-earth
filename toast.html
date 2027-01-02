@@ -107,7 +107,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 @media(max-width:760px){#host .top{grid-template-columns:minmax(0,1fr)}}
 </style>
 <main id="host" class="view" hidden><div class="page">
-  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><p class="link" id="hostLink"></p></div>
+  <div class="top"><div class="box"><h2 id="hostHead">Your room is open</h2><p>Room code</p><div class="code" id="hostCode"></div><button type="button" id="copyCode">Copy code</button><p class="link" id="hostLink"></p><button type="button" id="copyLink">Copy link</button></div>
     <div class="box"><div id="hostGuide"></div><form id="sortForm"><h3 id="sortHead"></h3><div class="row"><label for="sortSize">People in each crew<select id="sortSize"></select></label><button class="go" id="sortGo"></button></div><p id="sortNote"></p>
       <details><summary>Has Teams already split people up?</summary><p>Tell the game how many breakout rooms you have. People then tap the number of the room they are in.</p><div class="row"><label for="pickCount">Breakout rooms<select id="pickCount"></select></label><button type="button" id="pickGo">Let people pick</button></div></details></form>
       <button class="go" id="hostStart">Start the case</button><form id="playForm"><h3>Play too</h3><p>You join like everyone else and get put in a crew. This dashboard never shows answers, and you can come back to it at any time.</p>
@@ -184,7 +184,7 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
       <section class="box"><h3>Case board</h3><ul id="log" aria-live="polite" style="margin-top:10px"></ul>
         <form id="sayForm"><input id="sayText" maxlength="280" aria-label="Share an idea with your crew" placeholder="Share an idea" autocomplete="off"><button>Share</button></form></section>
       <section class="box" id="raceBox"><h3 style="margin-bottom:12px">The race to midnight</h3><div class="track" id="raceTrack"></div></section>
-      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" style="margin-top:14px"><div class="row"><label for="gameName">Rename your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
+      <section class="box" id="crewBox"><h3 style="margin-bottom:8px">Your crew</h3><ul id="crewList"></ul><form class="nameForm" id="gameNaming" style="margin-top:14px"><div class="row"><label for="gameName">Name your crew<input id="gameName" maxlength="24" autocomplete="off" required></label><button>Save name</button></div></form></section></div></div>
 </main>
 
 <style>
@@ -207,7 +207,9 @@ button,a.btn{background:#3b2c58}:is(button,a).go,#task .on,.sites .on{background
 .steps{margin:0;padding-left:1.4em;display:grid;gap:4px}#story{background:#080610}#story .frame,#end .frame{border-color:#2b2040;outline-color:var(--black)}#story .shout{background:var(--coral);color:var(--black)}@media(max-width:600px){#story .shout{top:4px;right:4px;max-width:96%;padding:5px 12px;font-size:14px;border-width:3px}}#story .plain,#mute{color:var(--ink)}
 #bar{background:#080610;color:var(--ink);border-bottom:var(--line)}#gauge{width:62px}#air{border-color:#7b6a94}#air i{background:var(--coral)}#air::after{background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),#080610 calc(5% - 2px) 5%)}#bar.thin #air i{background:#d9702e}#bar.low #air i{background:#c4304f}#bar.low #clock{color:#ff8296}#loss{color:var(--black)}#game.critical::after{box-shadow:inset 0 0 0 10px var(--orchid)}
 .card{border-color:var(--black);background:#2d2145}.card small{color:#f5b95e}#log li{background:#2f2348}#log .right{background:#1f5a50}#log .wrong{background:#6b2434}p.hint{border-color:var(--coral)}#toast{border-color:var(--black)}#toast.right{background:#1f6b5c;color:#fff}#toast.wrong{background:#a3263f;color:#fff}
-#dialClock{width:min(300px,78vw);justify-self:center;cursor:grab;touch-action:none;user-select:none}#dialClock *{pointer-events:none}#setTime{justify-self:center;font:400 40px/1 'Dela Gothic One',Impact,sans-serif;color:var(--coral)}
+.evening{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 0;font-weight:600;font-size:15px;line-height:1.2}.evening li{display:flex;align-items:center;background:#2d2145;border:2px solid #5a4a7c;padding:6px 10px}.evening li+li{margin-left:24px;position:relative}.evening li+li::before{content:'→';position:absolute;left:-22px;color:var(--ink)}.evening .now{background:var(--coral);color:var(--black);border-color:var(--black)}
+.when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}.when .pick{display:grid;gap:10px}@media(max-width:560px){.when{grid-template-columns:minmax(0,1fr)}}
+#dialClock{width:min(100%,150px);justify-self:center;cursor:grab;touch-action:none;user-select:none}#dialClock *{pointer-events:none}#setTime{justify-self:center;font:400 40px/1 'Dela Gothic One',Impact,sans-serif;color:var(--coral)}
 .turn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.turn button{padding-inline:6px}
 #shelves{width:min(100%,560px);justify-self:center;border:var(--line)}
 .lock.four{grid-template-columns:repeat(4,minmax(0,1fr));justify-self:center;width:min(100%,400px);background:var(--black);color:var(--ink)}.lock button svg{stroke:#fff}.digit{display:block;font:400 46px/76px 'Dela Gothic One',Impact,sans-serif;background:var(--ink);color:var(--black);margin:4px 0}
@@ -215,11 +217,19 @@ button,a.btn{background:#3b2c58}:is(button,a).go,#task .on,.sites .on{background
 .proofs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.proofs button{padding:10px 6px;line-height:1.2}.cast li{margin:2px 0}@media(max-width:480px){.proofs{grid-template-columns:minmax(0,1fr)}.suspects button{padding-inline:4px}.suspects.two .mug{height:168px}.suspects small{font-size:14px}}.cast{margin:0;padding-left:20px}
 </style>
 
+<style>
+/* Each puzzle fits on the first screen: less padding, and controls beside the picture. */
+#game .page{padding-top:10px}#bar{padding-block:4px}#task{gap:10px;padding:12px 16px}#task h2{font-size:clamp(22px,3vw,28px);line-height:1.1}#task p{line-height:1.35;max-width:none}#task .once{padding:7px 12px}#task>.plain{min-height:36px;padding-block:4px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}.pick{display:grid;gap:10px}@media(max-width:560px){.duo{grid-template-columns:minmax(0,1fr)}}
+#shelves{width:min(100%,360px)}.digit{line-height:60px;font-size:40px}.suspects button{grid-template-columns:76px minmax(0,1fr);padding:0 6px 0 0;column-gap:8px;text-align:left;justify-items:start;align-content:center;min-height:96px}.suspects .mug{grid-row:1/5;width:76px;height:100%;min-height:96px;margin:0;border:0;border-right:var(--line)}.suspects span{margin-top:2px}.suspects b{font-size:17px}.suspects.two button{grid-template-columns:130px minmax(0,1fr);min-height:140px}.suspects.two .mug{width:130px;height:140px}@media(max-width:560px){.suspects:not(.two){grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.suspects:not(.two) button{grid-template-columns:50px minmax(0,1fr);column-gap:6px;padding-right:2px;min-height:84px}.suspects:not(.two) .mug{width:50px;min-height:84px}.suspects b{font-size:15px}.suspects.two{gap:6px}#task .suspects.two button{grid-template-columns:58px minmax(0,1fr);column-gap:6px;padding-right:2px}#task .suspects.two .mug{width:58px}.suspects span{font-size:14px}.proofs{grid-template-columns:repeat(3,minmax(0,1fr))}#task .proofs{gap:6px;grid-template-columns:repeat(3,minmax(min-content,1fr))}#task .proofs button{font-size:14px;padding-inline:0}.suspects.two button{grid-template-columns:72px minmax(0,1fr)}.suspects.two .mug{width:72px}}.proofs button{min-height:52px}.turn button{min-height:42px;padding-block:5px}#setTime{font-size:34px}
+</style>
+
 <script src="config.js"></script>
 <script src="mission.js"></script>
 <script src="case.js"></script>
 <script src="toast-art.js"></script>
 <script src="sound.js"></script>
+<script async src="success-sound.js"></script>
 <script async src="toast-sounds.js"></script>
 <script src="backend.js"></script>
 <script src="games.js"></script>

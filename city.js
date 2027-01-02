@@ -22,23 +22,33 @@
   function makeCarvings(rng) {
     const sign = rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]);  // sign[word] is the carving for that word
     const all = HOW.flatMap((_, h) => WHO.map((_, w) => [h, w + 4]));
-    let used, ask;
+    let used, ask, sure;
     for (;;) {
-      const mixed = rng.shuffle(all);
-      used = mixed.slice(0, 10);
-      const count = w => used.filter(p => p.includes(w)).length;
-      if (WORDS.some((_, w) => count(w) < 2)) continue;   // so every word can be found by comparing two phrases
       const [h1, h2] = rng.shuffle([0, 1, 2, 3]), [w1, w2] = rng.shuffle([4, 5, 6, 7]);
       ask = [h1, w1, h2, w2];
-      const given = (a, b) => used.some(p => p[0] === a && p[1] === b);
-      if (!given(h1, w1) && !given(h2, w2)) break;        // the gate never asks for a phrase somebody already holds
+      sure = rng.shuffle(ask).slice(0, 2);  // two of the gate's words are given outright
+      // The gate never asks for a phrase somebody already holds.
+      used = rng.shuffle(all.filter(p => !(p[0] === h1 && p[1] === w1) && !(p[0] === h2 && p[1] === w2))).slice(0, 8);
+      const count = w => used.filter(p => p.includes(w)).length;
+      if (ask.every(w => count(w) > 1)) break;   // so every word can be found by comparing two phrases
     }
     const places = rng.shuffle(['Carved on a wall', 'Carved on a pillar', 'Under a statue', 'On a broken pot', 'On a floor tile', 'Above a doorway', 'On an old coin', 'On a stone bench', 'Around a fountain', 'On a bronze shield']);
-    return {
-      ask, sign, answer: ask.map(w => sign[w]),
-      cards: used.map((p, i) => { const [a, b] = rng.shuffle(p); return { from: places[i], text: `{${sign[a]}}{${sign[b]}} mean “${WORDS[p[0]]}” and “${WORDS[p[1]]}”.` }; }),
-      hints: [`“${cap(WORDS[ask[0]])}” is {${sign[ask[0]]}}.`, `“${cap(WORDS[ask[3]])}” is {${sign[ask[3]]}}.`]
+    const cards = [
+      ...sure.map(w => ({ words: [w], text: `{${sign[w]}} means “${WORDS[w]}”.` })),
+      ...used.map(p => { const [a, b] = rng.shuffle(p); return { words: p, text: `{${sign[a]}}{${sign[b]}} mean “${WORDS[p[0]]}” and “${WORDS[p[1]]}”.` }; })
+    ].map((c, i) => ({ from: places[i], ...c }));
+    // What one hand of clues gives away, by comparing phrases and crossing out.
+    const reads = hand => {
+      const known = new Set();
+      for (let size = -1; size !== known.size;) {
+        size = known.size;
+        hand.forEach(c => { const left = c.words.filter(w => !known.has(w)); if (left.length === 1) known.add(left[0]); });
+        WORDS.forEach((_, w) => { if (hand.filter(c => c.words.includes(w)).length > 1) known.add(w); });
+      }
+      return ask.every(w => known.has(w));
     };
+    const open = ask.filter(w => !sure.includes(w));
+    return { ask, sign, sure, answer: ask.map(w => sign[w]), cards: root.Mission.share(rng, cards, reads), hints: open.map(w => `“${cap(WORDS[w])}” is {${sign[w]}}.`) };
   }
 
   // ---------- Stage 2: tunnels that fork five times. One card says what was followed at a fork, another says which doors it comes from. ----------
@@ -78,21 +88,24 @@
       const steps = song.slice(1).map((b, i) => b - song[i]);
       if (steps.filter(s => s === 0).length > 1 || new Set(song).size < 3) continue;
       const count = b => song.filter(x => x === b).length, times = n => ['never', 'once', 'twice', 'three times', 'four times'][n];
-      // Extra facts let the crew check the tune before they play it.
-      const facts = rng.shuffle([1, 2, 3, 4, 5]).slice(0, 3).map(b => `Bell ${b} rings ${times(count(b))} in the song.`);
       const say = s => s === 0 ? 'ring the same bell again' : `go ${s > 0 ? 'up' : 'down'} ${Math.abs(s)} ${Math.abs(s) === 1 ? 'bell' : 'bells'}`;
       const singers = rng.shuffle(['A humming clam', 'Seahorse choir', 'Carved on the bell tower', 'Dolphin, whistling', 'Scrap of sheet music']);
-      const checks = rng.shuffle(['Crab who knows the tune', 'Worn paint on the bells', 'Bell ringer’s diary']);
-      return {
-        song, steps,
-        cards: rng.shuffle([
-          { from: 'Bell ringer’s stool', spot: 0, text: `The first note is bell ${song[0]}.` },
-          ...steps.map((s, i) => ({ from: singers[i], spot: i + 1, text: `For the ${ORDINAL[i + 1]} note, ${say(s)}.` })),
-          ...facts.map((f, i) => ({ from: checks[i], text: f })),
-          { from: 'Last page of the songbook', text: `The song ends on bell ${song[5]}.` }
-        ]),
-        hints: [`The song starts ${song.slice(0, 3).join(', ')}.`, `The fourth note is bell ${song[3]}.`]
+      const [x, y, ...rest] = rng.shuffle([1, 2, 3, 4]), most = [1, 2, 3, 4, 5].reduce((a, b) => count(b) > count(a) ? b : a);
+      const exact = i => `The ${ORDINAL[i]} note is bell ${song[i]}.`;
+      const cards = [
+        { from: 'Bell ringer’s stool', note: 0, text: exact(0) },
+        { from: 'Crab who knows the tune', note: x, text: exact(x) }, { from: 'Worn paint on the bells', note: y, text: exact(y) },
+        { from: 'Last page of the songbook', note: 5, text: `The sixth and last note is bell ${song[5]}.` },
+        ...steps.map((s, i) => ({ from: singers[i], spot: i + 1, text: `For the ${ORDINAL[i + 1]} note, ${say(s)}.` })),
+        { from: 'Bell ringer’s diary', text: `Bell ${most} rings ${times(count(most))} in the song.` }
+      ];
+      // Which notes one hand of clues gives away: the ones it names, and any it can count to from those.
+      const plays = hand => {
+        const known = new Set(hand.filter(c => c.note !== undefined).map(c => c.note)), step = hand.filter(c => c.spot).map(c => c.spot);
+        for (let size = -1; size !== known.size;) { size = known.size; step.forEach(i => { if (known.has(i)) known.add(i - 1); else if (known.has(i - 1)) known.add(i); }); }
+        return known.size === 6;
       };
+      return { song, steps, cards: root.Mission.share(rng, cards, plays), hints: rest.sort().map(exact) };
     }
   }
 
@@ -114,13 +127,13 @@
     rng.shuffle([60, rng.pick([40, 50]), rng.pick([20, 30])]).forEach((k, i) => { kilos[need[i]] = k; });
     const target = a + b, order = rng.shuffle([0, 1, 2, 3, 4, 5]);
     const weighs = i => `The ${THINGS[i].name} weighs ${kilos[i]} kilos.`;
+    const lists = [0, 2, 4].map((k, i) => ({ from: `Cargo list, page ${i + 1}`, things: [order[k], order[k + 1]], text: `${weighs(order[k])} ${weighs(order[k + 1])}` }));
+    const says = THINGS.map((t, i) => ({ from: t.from, text: (need.includes(i) ? t.keep : t.drop)(who.short) }));
     return {
       kilos, need, target, answer: pairNo(spare.slice(0, 2)),
-      cards: rng.shuffle([
-        ...[0, 2, 4].map((k, i) => ({ from: `Cargo list, page ${i + 1}`, text: `${weighs(order[k])} ${weighs(order[k + 1])}` })),
-        ...THINGS.map((t, i) => ({ from: t.from, text: (need.includes(i) ? t.keep : t.drop)(who.short) })),
-        { from: 'Depth gauge', text: `To rise in time, the submarine has to lose at least ${target} kilos.` }
-      ]),
+      // Nobody may know both that the two right things are spare and what they weigh.
+      cards: root.Mission.share(rng, [...lists, ...says, { from: 'Captain’s orders', text: 'We need three of the six things for the way out. The other three are spare.' }],
+        hand => (need.every(i => hand.includes(says[i])) || spare.slice(0, 2).every(i => hand.includes(says[i]))) && spare.slice(0, 2).every(i => hand.some(c => c.things && c.things.includes(i)))),
       hints: [`You must keep the ${need.slice(0, 2).map(i => THINGS[i].name).join(' and the ')}.`]
     };
   }

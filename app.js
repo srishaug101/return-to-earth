@@ -33,7 +33,7 @@
   // ---------- Sound ----------
   const sound = name => Sound.play(name);
   // A game can have its own sound for a moment: solving stage n, touching its controls, or an ending.
-  const cue = (when, which) => (Game.cues && Game.cues[when] && Game.cues[when][which]) || { right: 'right', click: 'tick' }[when];
+  const cue = (when, which) => (Game.cues && Game.cues[when] && Game.cues[when][which]) || { click: 'tick' }[when];
   const muteButtons = document.querySelectorAll('[data-mute]');
   const drawMute = () => muteButtons.forEach(b => { b.textContent = Sound.muted ? 'Unmute' : 'Mute'; });
   muteButtons.forEach(b => { b.onclick = () => { Sound.toggle(); drawMute(); }; });
@@ -76,7 +76,7 @@
   // What a puzzle needs to draw and check itself.
   // A clue is known once this player holds it, or it has been put on the board.
   const known = card => Game.deal(mission.stages[crewOf(state).stage].cards, active(), game.seat).includes(card) || state.log.some(l => l.kind === 'say' && l.body === spoken(card.text));
-  const puzzle = crew => ({ n: crew.stage, stage: mission.stages[crew.stage], mission, crew, draft, state, live: game.live, esc, active, known });
+  const puzzle = crew => ({ n: crew.stage, stage: mission.stages[crew.stage], mission, crew, draft, state, live: game.live, esc, active, known, share: text => game.say(text), oops: e => { $('gameErr').textContent = e.message; } });
 
   // ---------- State arrives ----------
   function receive(next, error) {
@@ -113,12 +113,13 @@
     $('lobbyHead').textContent = !crew ? (picking ? 'Which breakout room are you in?' : W.aboard) : crew.name ? `${crew.name}, ${W.ready}` : game.live ? `You are in Crew ${crew.number}` : 'Meet your crew';
     $('lobbyDo').textContent = picking ? 'Look at the room name in Teams, then tap the same number here.'
       : !crew ? `${n} ${n === 1 ? 'person is' : 'people are'} here. Your host will split everyone into crews soon. Your crew number will appear on this screen.`
+      : crew.name ? (!game.live ? 'Your crew has a name. Start when you’re ready.' : state.mode === 'pick' ? 'Your crew has a name. Say hello while you wait.' : `Your crew has a name. Join breakout room ${crew.number} in Teams if you haven’t yet.`)
       : !game.live ? 'With a real team, you would be in your own breakout room now. Choose a crew name together, then start.'
       : state.mode === 'pick' ? 'Say hello, then choose a crew name together.' : `Join breakout room ${crew.number} in Teams. Say hello, then choose a crew name together.`;
     put('lobbyRooms', picking ? state.race.map(c => `<button data-pick="${c.number}" ${c.size > 9 ? 'disabled' : ''}>Room ${c.number}<small>${c.size > 9 ? 'Full' : `${c.size} here`}</small></button>`).join('') : '');
     put('lobbyFolk', picking ? '' : state.players.map(p => `<li>${Art.avatar(p.seat)}${esc(p.name)}</li>`).join('') + (n > state.players.length ? `<li>and ${n - state.players.length} more</li>` : ''));
-    $('lobbyFolk').className = n > 12 ? 'folk many' : 'folk';
-    $('lobbyNaming').hidden = !crew;
+    $('lobbyFolk').className = `folk${n > 12 ? ' many' : ''}${crew ? ' crewed' : ''}`;
+    $('lobbyNaming').hidden = !crew || Boolean(crew.name);
     $('lobbyWait').textContent = crew && game.live ? (crew.name ? `Your host can see that you’re ready and will start the ${W.mission} for everyone. Keep this page open.` : 'Saving a name tells your host that you’re ready.') : '';
     $('lobbyGo').hidden = game.live;
     show('lobby');
@@ -143,12 +144,21 @@
   $('storyFrame').append(starter);
   function hold(on) {
     held = on; starter.hidden = !on;
+    starter.textContent = page ? 'Turn the sound on' : 'Start the story';
     $('storyNext').style.visibility = on ? 'hidden' : '';
   }
   function startStory() {
-    hold(false); played = -1; drawStory();
+    hold(false); played = -1; begun = true; drawStory();
   }
-  starter.onclick = startStory;
+  // In a real game the story opens by itself, maybe long after the last tap, and a phone may have gone silent by then. One tap gives it a fresh start.
+  const phone = matchMedia('(pointer:coarse)').matches;
+  let begun = false;
+  starter.onclick = () => { if (phone) Sound.fresh(); startStory(); };
+  setInterval(() => {
+    if ($('story').hidden || played < 0) return;
+    if (!held && Sound.blocked) { Sound.stop(); hold(true); }
+    else if (held && begun && !Sound.blocked) startStory();
+  }, 300);
   // The credit for the voices: on the story when its opening is spoken, and on the video if this page has one. See games.js.
   if (VOICE_CREDIT) {
     const line = `<small style="display:block;font:600 14px/1.5 'Shantell Sans',sans-serif">${VOICE_CREDIT}</small>`;
@@ -157,12 +167,11 @@
     if (film) film.closest('.page').querySelector('h2').insertAdjacentHTML('beforeend', line);
   }
   function drawStory() {
-    if ($('story').hidden) { page = 0; played = -1; hold(false); }
+    if ($('story').hidden) { page = 0; played = -1; begun = !(game.live && phone && !Sound.muted); hold(false); }
     const scene = Game.scene(mission, page);
     if (played !== page) {
       played = page;
-      Sound.scene(scene.sound);
-      if (page === 0) setTimeout(() => { if (played === 0 && !$('story').hidden && Sound.blocked) { Sound.stop(); hold(true); } }, 350);
+      if (begun) Sound.scene(scene.sound); else hold(true);
       const frame = $('storyFrame');
       frame.style.setProperty('--at', scene.at || '0s'); // the picture shakes with the boom
       frame.className = 'frame'; void frame.offsetWidth;
@@ -185,12 +194,24 @@
   $('storySkip').onclick = endStory;
 
   // ---------- The mission ----------
+  // Crewmates may still be in the opening story at first, so nobody can be marked as dropped out for the first two minutes.
+  const LATE = 120;
+  // Anyone who was marked as dropped out is back as soon as they use this screen.
+  let showingUp = 0;
+  function showUp() {
+    const me = game && game.live && !game.host && state && state.me && state.elapsed !== null && game.crew && state.players.find(p => p.seat === game.seat);
+    if (!me || !me.away || isOver(crewOf(state)) || Date.now() - showingUp < 3000) return;
+    showingUp = Date.now();
+    game.away(game.seat, false).catch(() => { showingUp = 0; });
+  }
+  ['click', 'keydown', 'touchend', 'wheel'].forEach(kind => addEventListener(kind, showUp, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) showUp(); });
   function drawGame(crew) {
     show('game');
     if (drawnStage !== crew.stage) { drawnStage = crew.stage; draft = {}; scrollTo(0, 0); }
     const fresh = state.log.filter(l => l.id > lastLog);
     if (lastLog || fresh.length < 3) for (const l of fresh) {
-      if (l.kind === 'right') { toast('Got it!', 'right'); sound(cue('right', crew.stage - 1)); }
+      if (l.kind === 'right') { toast('Got it!', 'right'); sound('solved'); }
       if (l.kind === 'wrong') { toast(W.wrong, 'wrong'); sound('wrong'); }
     }
     if (state.log.length) lastLog = state.log[state.log.length - 1].id;
@@ -199,8 +220,10 @@
     $('raceBox').hidden = state.race.filter(c => c.size).length < 2;
     put('raceTrack', track(state.race));
     $('crewBox').hidden = !game.live;
-    put('crewList', state.players.map(p => `<li class="${p.away ? 'away' : ''}">${Art.avatar(p.seat)}<span>${esc(p.name)}${p.seat === game.seat ? ' (you)' : ''}</span>${
-      p.seat === game.seat && !p.away ? '' : `<button class="plain" data-away="${p.seat}" data-to="${p.away ? '' : 1}">${p.away ? 'Back again' : 'Dropped out'}</button>`}</li>`).join(''));
+    $('gameNaming').hidden = Boolean(crew.name);
+    const early = elapsed() < LATE;
+    put('crewList', state.players.map(p => `<li class="${p.away ? 'away' : ''}">${Art.avatar(p.seat)}<span>${esc(p.name)}${p.seat === game.seat ? ' (you)' : ''}${p.away ? '<small style="display:block">Dropped out</small>' : ''}</span>${
+      p.away ? `<button class="plain" data-away="${p.seat}" data-to="">Back again</button>` : p.seat === game.seat || early ? '' : `<button class="plain" data-away="${p.seat}" data-to="1">Not here?</button>`}</li>`).join(''));
     tick();
   }
 
@@ -209,14 +232,21 @@
     const card = c => `<div class="card"><small>${esc(c.from)}${c.use ? `, for the <b>${c.use}</b>` : ''}</small>${drawn(c.text)}</div>`;
     const mine = Game.deal(stage.cards, active(), game.seat);
     const bots = game.live ? [] : state.players.filter(p => p.bot && Game.deal(stage.cards, active(), p.seat).some(c => !state.log.some(l => l.name === p.name && l.body === spoken(c.text))));
-    put('mine', `<h3>Only you can see this</h3>${mine.length ? '<p>Read it out. Your crew has the rest.</p>' : `<p>${
-      active().includes(game.seat) ? 'You have no clues this time. Keep track of what everyone says.' : 'Your crew marked you as dropped out. Press “Back again” below to get your clues.'}</p>`}
-      <div class="cards">${mine.map(card).join('')}</div>${bots.length ? `<p>Ask a crewmate. Their answer goes on the ${W.board}.</p><div class="ask">${bots.map(p => `<button data-ask="${p.seat}">${Art.avatar(p.seat)}Ask ${p.name}</button>`).join('')}</div>` : ''}`);
+    put('mine', `<h3>Only you can see this</h3>${mine.length ? '<p>Read it out to your crew.</p>' : `<p>${
+      active().includes(game.seat) ? 'You have no clues this time. Keep track of what everyone says.' : 'Your crew marked you as dropped out. Tap anywhere to get your clues back.'}</p>`}
+      <div class="cards">${mine.map(card).join('')}</div>${bots.length ? `<p>Ask a crewmate:</p><div class="ask">${bots.map(p => `<button data-ask="${p.seat}">${Art.avatar(p.seat)}Ask ${p.name}</button>`).join('')}</div>` : ''}`);
   }
 
+  // The board starts empty for every puzzle: only what was said since the crew's last solved puzzle.
+  // Notes that a puzzle shows in its own way, such as crossed-off rooms, stay off it.
+  function board() {
+    const solved = state.log.map(l => l.kind).lastIndexOf('right');
+    return state.log.slice(solved + 1).filter(l => !(Game.quiet && l.kind === 'say' && Game.quiet(l.body)));
+  }
   function drawLog() {
+    const lines = board();
     const el = $('log'), atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-    put('log', state.log.length ? state.log.map(l => `<li class="${l.kind}"><b>${esc(l.name)}</b>${l.kind === 'say' ? ':' : ''} ${esc(l.body)}</li>`).join('') : '<li>Ideas and answers appear here with the name of whoever shared them.</li>');
+    put('log', lines.length ? lines.map(l => `<li class="${l.kind}"><b>${esc(l.name)}</b>${l.kind === 'say' ? ':' : ''} ${esc(l.body)}</li>`).join('') : '<li>Ideas and answers appear here with the name of whoever shared them.</li>');
     if (atEnd) el.scrollTop = el.scrollHeight;
   }
 
@@ -342,8 +372,10 @@
     const begun = state.elapsed !== null, crewed = state.race.filter(c => c.size);
     const done = begun && crewed.every(isOver), order = begun ? ranked(crewed) : state.race;
     const seat = store.get('rte-seat');
-    $('hostCode').textContent = state.code;
-    $('hostLink').textContent = game.sample ? 'Your invite link appears here' : `${new URL('./', location.href).href}#join-${state.code}`;
+    // Only written when it changes. Writing it again would undo someone's selection while they try to copy it.
+    put('hostCode', esc(state.code));
+    $('copyCode').hidden = $('copyLink').hidden = Boolean(game.sample);
+    put('hostLink', esc(game.sample ? 'Your invite link appears here' : `${new URL('./', location.href).href}#join-${state.code}`));
     $('hostHead').textContent = done ? W.allDone : begun ? W.underWay : 'Your room is open';
     put('hostGuide', done ? (!crewed.length ? `<p>Nobody joined this ${W.mission}.</p>` : result(order[0]) === 'lost' ? W.nobodyWon
       : `<h2>${esc(crewName(order[0]))} ${order[0].name && /[^s]s$/.test(order[0].name) ? 'win' : 'wins'}</h2><p>${W.order}</p>`)
@@ -375,6 +407,22 @@
     }).join(''));
     show('host');
   }
+  async function copy(button, from) {
+    const text = $(from).textContent, label = button.dataset.label || (button.dataset.label = button.textContent);
+    let ok = true;
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      // Older browsers, and pages that are not allowed to use the clipboard directly.
+      const box = document.createElement('textarea');
+      box.value = text; box.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(box); box.select();
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      box.remove(); button.focus();
+    }
+    if (!ok) { const r = document.createRange(); r.selectNodeContents($(from)); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    button.textContent = ok ? 'Copied!' : 'Press Ctrl+C to copy';
+    clearTimeout(button.timer); button.timer = setTimeout(() => { button.textContent = label; }, 2200);
+  }
+  $('copyCode').onclick = e => copy(e.currentTarget, 'hostCode');
+  $('copyLink').onclick = e => copy(e.currentTarget, 'hostLink');
   $('hostStart').onclick = () => asHost(() => game.start());
   // A host who also plays can move between the dashboard and their crew.
   let kept = null; // puzzle work in progress while the host looks at the dashboard

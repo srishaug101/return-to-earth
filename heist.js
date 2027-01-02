@@ -40,12 +40,12 @@
       pieces[room] = [r ? down(r - 1, c) : EDGE, c < 2 ? across(r, c) : EDGE, r < 2 ? down(r, c) : EDGE, c ? across(r, c - 1) : EDGE];
     });
     return {
-      order, pieces,
+      order, pieces, given: [0, 4],  // two pieces are in place from the start: the top left corner and the middle
       cards: rng.shuffle([
         ...pieces.map((p, room) => ({ from: 'Piece of the plan', room, text: `${ROOMS[room]} piece. ${SIDES.map((s, i) => `${s}: ${p[i]}.`).join(' ')}` })),
-        { from: 'What you remember', text: `I saw the plan before it was torn up. The ${ROOMS[order[4]]} was right in the middle.` }
+        { from: 'What you remember', text: `The ${ROOMS[order[8]]} goes in the bottom right corner.` }
       ]),
-      hints: [`The top row is ${order.slice(0, 3).map(r => ROOMS[r]).join(', ')}.`, `The left column, going down, is ${[0, 3, 6].map(i => ROOMS[order[i]]).join(', ')}.`]
+      hints: [`The top row is ${order.slice(0, 3).map(r => ROOMS[r]).join(', ')}.`, `The middle row is ${order.slice(3, 6).map(r => ROOMS[r]).join(', ')}.`]
     };
   }
 
@@ -58,6 +58,16 @@
     s => `A camera is pointed at ${s}.`, s => `Laser beams cross ${s}.`, s => `The floor squeaks at ${s}.`,
     s => `A guard dog is asleep at ${s}.`, s => `There is an alarm under the carpet at ${s}.`, s => `The floor was just polished at ${s}. You would slip.`
   ];
+  // How many ways across there are if only these squares are avoided. It stops counting at two.
+  function ways(avoid) {
+    let n = 0;
+    (function go(path) {
+      const here = path[path.length - 1];
+      if (here === VAULT) { n++; return; }
+      for (const c of near(here)) if (n < 2 && !avoid.includes(c) && !path.includes(c)) go([...path, c]);
+    })([START]);
+    return n;
+  }
   function makeFloor(rng) {
     let path;
     do {
@@ -69,23 +79,22 @@
         if (!next.length) break;
         path.push(rng.pick(next));
       }
-    } while (path[path.length - 1] !== VAULT || path.length < 11 || path.length > 15);  // longer paths leave some clues empty
+    } while (path[path.length - 1] !== VAULT || path.length < 11 || path.length > 15);  // longer paths leave too few traps for the clues
     const danger = rng.shuffle(Array.from({ length: 25 }, (_, c) => c).filter(c => !path.includes(c)));
     const things = rng.shuffle(THINGS), at = {};
     const marked = danger.slice(0, 3), rest = danger.slice(3), safe = rng.pick(path.slice(1, -1));
     marked.concat(safe).forEach((c, i) => { at[c] = things[i]; });
-    const groups = Array.from({ length: 6 }, () => []);
-    rest.forEach((c, i) => groups[i % 6].push(c));
-    const says = g => g.sort((a, b) => a - b).map(square).join(' and ');
-    return {
-      path, danger, things: at,
-      cards: rng.shuffle([
-        { from: 'Night cleaner', text: `The ${at[marked[0]]} has a motion sensor inside. Keep off that square.` },
-        { from: 'Mansion tour guide', text: `The ${at[marked[1]]} falls over if you go near it. Keep off that square.` },
-        { from: 'Crane’s butler', text: `The ${at[marked[2]]} is standing on a trapdoor. Keep off that square.` },
-        { from: 'Old friend on the inside', text: `The ${at[safe]} is fine. I switched off the alarm on that square myself.` },
-        ...rng.shuffle(TRAPS).map((t, i) => ({ from: ['Security plan', 'Alarm company’s bill', 'Your own scouting'][i % 3], text: t(says(groups[i])) }))
-      ]),
+    const told = rest.slice(0, 6), shown = rest.slice(6);  // one trap for each clue; any others are marked on the floor from the start
+    // Nobody may see the whole way across from their own clues. Some floors give too much away, so then a new one is made.
+    const cards = root.Mission.share(rng, [
+        { from: 'Night cleaner', text: `The ${at[marked[0]]} has a motion sensor inside. Keep off that square.`, trap: marked[0] },
+        { from: 'Mansion tour guide', text: `The ${at[marked[1]]} falls over if you go near it. Keep off that square.`, trap: marked[1] },
+        { from: 'Crane’s butler', text: `The ${at[marked[2]]} is standing on a trapdoor. Keep off that square.`, trap: marked[2] },
+        { from: 'Old friend on the inside', text: `The ${at[safe]} is safe. I switched off that alarm myself.` },
+        ...rng.shuffle(TRAPS).map((t, i) => ({ from: ['Security plan', 'Alarm company’s bill', 'Your own scouting'][i % 3], trap: told[i], text: t(square(told[i])) }))
+      ], hand => ways(shown.concat(hand.map(c => c.trap).filter(c => c !== undefined))) < 2, 40);
+    return !cards ? makeFloor(rng) : {
+      path, danger, shown, things: at, cards,
       hints: [`The safe path starts ${path.slice(0, 4).map(square).join(', ')}.`, `It ends ${path.slice(-4).map(square).join(', ')}.`]
     };
   }
@@ -128,13 +137,15 @@
   function makeRiddles(rng) {
     const word = rng.pick(rng.pick(PASSWORDS)), ids = Object.keys(RIDDLES);
     const choose = l => rng.pick(ids.filter(id => first(id) === l));
-    const others = rng.shuffle([...new Set(ids.map(first))].filter(l => !word.includes(l))).slice(0, 5).map(choose);
+    const others = rng.shuffle([...new Set(ids.map(first))].filter(l => !word.includes(l))).slice(0, 3).map(choose);
     const answers = [...word].map(choose), order = rng.shuffle([0, 1, 2, 3, 4]);  // order[place] is the envelope that goes there
-    const name = k => `${ENVELOPES[order[k]]} riddle`, start = rng.int(0, 4);
-    const says = [
-      { about: [order[start]], text: `The ${name(start)} is the ${ORDINAL[start]} one.` },
-      ...[0, 1, 2, 3].map(k => ({ about: [order[k], order[k + 1]], text: rng.int(0, 1) ? `The ${name(k + 1)} comes right after the ${name(k)}.` : `The ${name(k)} comes right before the ${name(k + 1)}.` }))
-    ];
+    const name = k => `${ENVELOPES[order[k]]} riddle`, sure = rng.shuffle([0, 1, 2, 3, 4]).slice(0, 3);
+    // Three riddles have their place given outright. The other two sit next to one whose place can be found.
+    const says = [0, 1, 2, 3, 4].map(k => {
+      if (sure.includes(k)) return { about: [order[k]], text: `The ${name(k)} is the ${ORDINAL[k]} one.` };
+      const by = [k - 1, k + 1].find(i => sure.includes(i)) ?? (k < 2 ? k + 1 : k - 1);
+      return { about: [order[k], order[by]], text: `The ${name(k)} comes right ${by < k ? 'after' : 'before'} the ${name(by)}.` };
+    });
     // Cards are dealt in turn, so riddles first and order clues second gives five people one of each.
     // Nobody's order clue is about the riddle dealt along with it.
     let held, told;
@@ -168,10 +179,11 @@
     const wireText = TRAITS[wire[0]].wired(TRAITS[wire[0]].values[wire[1]]);
     return {
       shown, order, years, wireText, real: shown.indexOf(real), wired: shown.map(s => s[wire[0]] === wire[1]),
-      cards: rng.shuffle([
-        ...TRAITS.flatMap((t, i) => { const from = rng.shuffle(t.from); return order[i].map((v, k) => ({ from: from[k], use: t.key, year: years[i][k], look: t.values[v], text: (k ? t.later : t.first)(years[i][k], t.values[v]) })); }),
+      // Nobody may hold all three of today's looks.
+      cards: root.Mission.share(rng, [
+        ...TRAITS.flatMap((t, i) => { const from = rng.shuffle(t.from); return order[i].map((v, k) => ({ from: from[k], use: t.key, year: years[i][k], look: t.values[v], text: (k ? t.later : t.first)(years[i][k], t.values[v]) + (k > 1 ? ' It still looks like that today.' : ''), last: k > 1 })); }),
         { from: 'Electrician’s bill', text: `Every crown ${wireText} is wired to the alarm. Touch one and you are caught.` }
-      ]),
+      ], hand => hand.filter(c => c.last).length > 2),
       hints: [`The metal last changed in ${years[0][2]}, and the stone last changed in ${years[1][2]}.`, `The real crown has a ${TRAITS[2].values[real[2]]} on the band.`]
     };
   }

@@ -34,7 +34,7 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 
 <style>
 #door{position:relative;background:var(--plum);border-bottom:8px solid var(--ink);overflow:hidden}
-#doorArt{position:absolute;inset:0}#doorArt svg{height:100%}
+#doorArt{position:absolute;inset:0}#doorArt svg{height:100%;max-width:1366px;margin:auto}
 #door>.wide{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:40px;padding-block:32px 40px;align-items:center;min-height:min(88vh,760px)}
 #door h1{align-self:start;font-size:clamp(44px,7.4vw,92px);line-height:.96;color:var(--white);-webkit-text-stroke:clamp(6px,1vw,14px) var(--ink);paint-order:stroke fill}
 #door h1 small{display:block;margin-top:.5em;font-size:.36em;line-height:1.1;-webkit-text-stroke-width:clamp(5px,.7vw,9px)}
@@ -43,22 +43,24 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 #codeForm{background:var(--mint)}#codeForm .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;width:100%;align-items:end}#code{text-transform:uppercase;letter-spacing:.12em;font-weight:800}
 #hello{background:var(--plum);color:var(--white);border-bottom:8px solid var(--ink)}#hello .wide{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-block:22px}#hello h1{font-size:clamp(28px,5vw,48px);overflow-wrap:anywhere}#hello .plain{color:var(--white)}
 #hello form{grid-template-columns:minmax(0,150px) auto auto;align-items:center;gap:10px;color:var(--ink)}
-@media(max-width:900px){#door>.wide{grid-template-columns:minmax(0,1fr);gap:20px;min-height:0}#door h1{padding-bottom:clamp(120px,34vw,240px)}#doorArt{bottom:auto;height:clamp(300px,74vw,560px)}}
+@media(max-width:900px){#door>.wide{grid-template-columns:minmax(0,1fr);gap:20px;min-height:0}#door h1{padding-bottom:clamp(120px,34vw,240px)}#doorArt{bottom:auto;height:clamp(300px,74vw,560px);overflow:hidden}#doorArt svg{width:165%;max-width:none}}
+/* Our own Show button, in place of the small eye some browsers add, which often goes missing or stops working. */
+.pw{position:relative;width:100%}.pw input{padding-right:88px}.pw button{position:absolute;right:0;bottom:0;min-width:80px;padding:9px 10px;background:none;border:0;box-shadow:none;transform:none!important;text-decoration:underline;text-underline-offset:4px}input::-ms-reveal,input::-ms-clear{display:none}
 </style>
 <header id="door"><div id="doorArt"></div><div class="wide"><h1>Plot<br>Together<small>Story games for online teams</small></h1>
   <div id="cards">
     <div class="box" id="account">
       <div class="tabs" role="tablist"><button role="tab" id="tabIn" aria-selected="true" aria-controls="loginForm">Log in</button><button role="tab" id="tabNew" aria-selected="false" aria-controls="newForm">Create account</button></div>
       <form id="loginForm"><label for="email">Email<input id="email" type="email" autocomplete="username" required></label>
-        <label for="pass">Password<input id="pass" type="password" autocomplete="current-password" required></label>
+        <div class="pw"><label for="pass">Password<input id="pass" type="password" autocomplete="current-password" required></label><button type="button" data-show="pass" aria-label="Show password">Show</button></div>
         <button class="go">Log in</button><button type="button" class="plain" id="forgot">Forgot your password?</button></form>
       <form id="newForm" hidden><p>An account lets you host games for your team.</p>
         <label for="newName">Your name<input id="newName" maxlength="40" autocomplete="name" required></label>
         <label for="newEmail">Email<input id="newEmail" type="email" autocomplete="username" required></label>
-        <label for="newPass">Password, 10 characters or more<input id="newPass" type="password" minlength="10" autocomplete="new-password" required></label>
+        <div class="pw"><label for="newPass">Password, 10 characters or more<input id="newPass" type="password" minlength="10" autocomplete="new-password" required></label><button type="button" data-show="newPass" aria-label="Show password">Show</button></div>
         <button class="go">Create account</button></form>
       <form id="passForm" hidden><h2>Choose a new password</h2>
-        <label for="setPass">New password, 10 characters or more<input id="setPass" type="password" minlength="10" autocomplete="new-password" required></label>
+        <div class="pw"><label for="setPass">New password, 10 characters or more<input id="setPass" type="password" minlength="10" autocomplete="new-password" required></label><button type="button" data-show="setPass" aria-label="Show password">Show</button></div>
         <button class="go">Save password</button></form>
       <p class="err" id="err" role="alert" style="margin-top:14px"></p><p class="note" id="note" role="status" style="margin-top:14px"></p>
     </div>

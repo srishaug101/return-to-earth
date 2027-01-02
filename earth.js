@@ -4,9 +4,8 @@
   const $ = id => document.getElementById(id);
   const drawn = text => text.replace(/\{(\d)\}/g, (_, n) => Art.glyph(+n));
 
-  // What each dial means, and its working, which fills in as the crew's clues come out.
-  const ABOUT = { heading: 'Which way to point the ship.', burn: 'How long to fire the engine.', angle: 'How steeply to come down.' };
-  const working = (k, p) => `<ol class="steps">${p.stage.steps[k].map(([ask, from, says]) => `<li>${ask}: ${p.known(p.stage.cards.find(c => c.from === from)) ? `<b>${says}</b>` : `<i>ask who has the ${from[0].toLowerCase() + from.slice(1)}</i>`}</li>`).join('')}</ol>`;
+  // How to work out each dial, in one line.
+  const HOW = { heading: 'The star behind Earth, plus the drift.', burn: 'The fuel you have, minus the seconds to save.', angle: 'Find your speed in the pilot’s handbook.' };
   const DIALS = [['heading', 'Heading', '°', 0, 350, 10, 0], ['burn', 'Burn time', ' seconds', 0, 30, 1, 0], ['angle', 'Entry angle', '°', 0, 15, 1, 0]];
   // Dials already proved right by the crew's last try, with their values.
   function proven(p) {
@@ -35,11 +34,37 @@
     Sound.play('tick');
   }
 
+  // Compartments the crew has crossed off. Everyone sees the same marks: they travel as short notes that the crew board leaves out.
+  const MARK = /^(Crossed off|Put back) the (.+)\.$/;
+  const markOf = body => { const m = body.match(MARK), room = m ? Mission.ROOMS.indexOf(m[2]) : -1; return room < 0 ? null : { room, out: m[1] === 'Crossed off' }; };
+  let marks = { of: null, seen: new Map() }; // kept here because the server only sends the newest notes
+  function crossed(p) {
+    if (marks.of !== p.mission) marks = { of: p.mission, seen: new Map() };
+    for (const l of p.state.log) { const m = l.kind === 'say' && markOf(l.body); if (m) marks.seen.set(l.id, m); }
+    const out = [];
+    [...marks.seen.keys()].sort((a, b) => a - b).forEach(id => { const m = marks.seen.get(id); out[m.room] = m.out; });
+    // My own newest marks show at once, until the crew's notes catch up.
+    for (const [room, w] of Object.entries(p.draft.sent || {})) {
+      if ([...marks.seen].some(([id, m]) => id > w.after && m.room === +room)) delete p.draft.sent[room]; else out[room] = w.out;
+    }
+    return out;
+  }
+  function cross(p, room) {
+    const out = !crossed(p)[room], sent = p.draft.sent || (p.draft.sent = {}), mine = sent[room] = { out, after: Math.max(0, ...p.state.log.map(l => l.id)) };
+    if (out && p.draft.room === room) delete p.draft.room;
+    Promise.resolve(p.share(`${out ? 'Crossed off' : 'Put back'} the ${Mission.ROOMS[room]}.`)).catch(e => { if (sent[room] === mine) delete sent[room]; p.oops(e); });
+  }
+
   function task(p) {
     const { n, stage, draft, state, esc } = p, inc = p.mission.incident;
     if (n === 0) {
       const tried = state.log.filter(l => l.kind === 'wrong').map(l => l.body);
-      return `<p>${inc.find}</p><div id="map">${Mission.ROOMS.map((r, i) => `<button data-room="${i}" aria-pressed="${draft.room === i}" class="${draft.room === i ? 'on' : tried.some(t => t.includes(`the ${r}.`)) ? 'no' : ''}">${r}</button>`).join('')}</div>
+      const out = crossed(p), crossing = draft.mode === 'cross';
+      const gone = i => out[i] || tried.some(t => t.includes(`the ${Mission.ROOMS[i]}.`));
+      return `<p>${inc.find}</p>
+        <div class="modes"><button data-mode="pick" aria-pressed="${!crossing}" class="${crossing ? '' : 'on'}">Choose</button><button data-mode="cross" aria-pressed="${crossing}" class="${crossing ? 'on' : ''}">Cross off</button></div>
+        <p>${crossing ? `Tap the compartments you have ruled out. Tap one again to put it back.${p.live ? ' Your whole crew sees this.' : ''}` : 'Tap the compartment you think it is. Use <b>Cross off</b> to rule others out.'}</p>
+        <div id="map" class="${crossing ? 'crossing' : ''}">${Mission.ROOMS.map((r, i) => `<button data-room="${i}" aria-pressed="${crossing ? Boolean(gone(i)) : draft.room === i}" ${gone(i) ? `aria-label="${r}, crossed off"` : ''} class="${draft.room === i ? 'on' : ''}${gone(i) ? ' no' : ''}">${r}</button>`).join('')}</div>
         <div class="ends"><span>Tail</span><span>Nose</span></div>
         <button class="go" data-send ${draft.room === undefined ? 'disabled' : ''}>${draft.room === undefined ? 'Tap a compartment' : `${inc.sealVerb} the ${Mission.ROOMS[draft.room]}`}</button>`;
     }
@@ -49,28 +74,29 @@
         if (draft.order.join() === stage.order.join()) draft.order.reverse(); // never start solved
       }
       return `<p>${inc.power}</p><p>Turn each wheel until the symbols read first to last. Every symbol is used once.</p>
+        <p><b>Start here:</b> two clues in your crew say exactly which wheel a symbol goes on. Set those first, then work out the rest.</p>
         <div class="lock">${draft.order.map((g, i) => `<div><button data-turn="${i}" data-by="-1" id="dial-up${i}" aria-label="Wheel ${i + 1} up"><svg viewBox="0 0 20 12"><path d="M3 10l7-7 7 7"/></svg></button>
           <div class="wheel" data-wheel="${i}" role="img" aria-label="${wheelName(i, g)}">${wheelFace(g)}</div>
           <button data-turn="${i}" data-by="1" id="dial-down${i}" aria-label="Wheel ${i + 1} down"><svg viewBox="0 0 20 12"><path d="M3 2l7 7 7-7"/></svg></button><b>${i + 1}</b></div>`).join('')}</div>
         <button class="go" id="breakers" data-send>Throw the breakers</button>`;
     }
     if (n === 2) {
-      return `<p><b>Your job: set the three dials below, then fire the engine.</b> Each dial has one right number. Work down the steps under it. ${p.live ? 'Your own clues are filled in. Ask your crew for the rest.' : 'They fill in as you ask your crewmates.'}</p>
-        <p>Work on one dial at a time. If a try is wrong, you’ll see which dials were right.</p>
-        ${DIALS.map(([k, label, unit, lo, hi, step]) => `<div class="dial"><output id="out-${k}">${dialText([k, label, unit], p)}</output><div class="work"><p>${ABOUT[k]}</p>${working(k, p)}</div><button data-dial="${k}" data-by="-${step}" aria-label="${label} down">−</button><input type="range" id="dial-${k}" aria-label="${label}" min="${lo}" max="${hi}" step="${step}" value="${draft[k] || 0}"><button data-dial="${k}" data-by="${step}" aria-label="${label} up">+</button></div>`).join('')}
-        <div id="cockpit">${Art.compass(draft.heading || 0, draft.angle || 0)}</div><p class="ends"><span>Heading</span><span>Entry angle</span></p>
+      return `<p><b>Set the three dials, then fire the engine.</b> If a try is wrong, you’ll see which dials were right.</p>
+        <div class="duo dials"><div>${DIALS.map(([k, label, unit, lo, hi, step]) => `<div class="dial"><output id="out-${k}">${dialText([k, label, unit], p)}</output><p>${HOW[k]}</p><button data-dial="${k}" data-by="-${step}" aria-label="${label} down">−</button><input type="range" id="dial-${k}" aria-label="${label}" min="${lo}" max="${hi}" step="${step}" value="${draft[k] || 0}"><button data-dial="${k}" data-by="${step}" aria-label="${label} up">+</button></div>`).join('')}</div>
+        <div><div id="cockpit">${Art.compass(draft.heading || 0, draft.angle || 0)}</div><p class="ends"><span>Heading</span><span>Entry angle</span></p></div></div>
         <button class="go" data-send>Fire the engine</button>`;
     }
     const voters = s => state.players.filter(x => x.vote === s && !x.away).map(x => esc(x.name)).join(', ');
     const need = Math.floor(p.active().length / 2) + 1;
-    return `<p>Three places to land. One is safe, one will hurt, and one will destroy the ship.</p>
-      <p class="once">You only get one landing. ${p.live ? `When ${need} of you vote for the same site, it is final.` : 'Your choice is final.'}</p>
+    return `<p><b>Find the site with nothing wrong with it.</b> Of the other two, one will hurt and one will destroy the ship.</p>
+      <p class="once">You get one try. ${p.live ? `When ${need} of you vote for the same site, it is final.` : 'Your choice is final.'}</p>
       <div class="sites">${Mission.SITES.map((s, i) => `<button data-site="${i}" aria-pressed="${draft.site === i}" class="${draft.site === i ? 'on' : ''}"><h3>${s}</h3><small>${voters(i) || 'No votes'}</small></button>`).join('')}</div>
       <button class="go" data-send ${draft.site === undefined ? 'disabled' : ''}>${draft.site === undefined ? 'Tap a landing site' : `${p.live ? 'Vote to land' : 'Land'} at ${Mission.SITES[draft.site]}`}</button>`;
   }
 
   function click(d, p) {
-    if (d.room) p.draft.room = +d.room;
+    if (d.mode) p.draft.mode = d.mode;
+    else if (d.room) { if (p.draft.mode === 'cross') cross(p, +d.room); else p.draft.room = +d.room; }
     else if (d.turn) { turnWheel(p, +d.turn, +d.by); return 'drawn'; }
     else if (d.site) p.draft.site = +d.site;
     else if (d.dial) {
@@ -162,6 +188,7 @@
       art: page === 0 ? Art.panel('cruise') : page === 1 ? Art.panel(m.key) : Art.panel('face', 1),
       caption: m.incident.story[page], shout: page === 2 && m.incident.shout
     }),
+    quiet: body => Boolean(markOf(body)),
     task, click, send, mount, drew: p => { if (p.n === 1) checkWheels(p); },
     ending(m, choice, how, late) {
       const inc = m.incident;

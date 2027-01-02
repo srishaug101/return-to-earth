@@ -50,7 +50,6 @@
       trace: 'leak',
       power: 'The leak is sealed, but the power tripped. Throw all six breakers in the right order.',
       drift: 'The escaping air pushed the ship off line',
-      extra: 'The patch on the hull drags. Add 2° to the entry angle.',
       fatal: 'surface',
       damage: 'The hull patch will not hold in water. If we land at sea, the cabin floods.',
       endings: {
@@ -72,7 +71,6 @@
       trace: 'fire',
       power: 'The fire is out, but the power tripped. Throw all six breakers in the right order.',
       drift: 'The emergency vent pushed the ship off line',
-      extra: 'Soot on the heat shield. Add 2° to the entry angle.',
       fatal: 'wind',
       damage: 'The fire scorched our parachutes. They will open in calm air, but a gale would tear them apart.',
       endings: {
@@ -94,7 +92,6 @@
       trace: 'overload',
       power: 'The overload is cut off, but the power tripped. Throw all six breakers in the right order.',
       drift: 'The storm pushed the ship off line',
-      extra: 'The storm has swollen the upper air. Add 2° to the entry angle.',
       fatal: 'rescue',
       damage: 'The storm burned out our radio and beacon. If the rescue team is far away, nobody will ever find us.',
       endings: {
@@ -165,6 +162,10 @@
     const order = rng.shuffle([0, 1, 2, 3, 4, 5]);
     const panel = rng.shuffle([0, 1, 2, 3, 4, 5]);
     const at = (o, g) => o.indexOf(g);
+    // Two clues say exactly where a symbol goes, so every crew has somewhere to start.
+    const places = rng.shuffle([0, 1, 2, 3, 4, 5]), exact = i => `{${order[i]}} goes on wheel ${i + 1}.`;
+    const sure = places.slice(0, 2).map(i => ({ text: exact(i), test: o => o[i] === order[i] }));
+    const start = ORDERS.filter(o => sure.every(c => c.test(o)));
     const pool = [];
     for (let a = 0; a < 6; a++) {
       if (at(order, a) > 0 && at(order, a) < 5) pool.push({ text: `{${a}} is neither first nor last.`, test: o => at(o, a) > 0 && at(o, a) < 5 });
@@ -180,21 +181,26 @@
         if (gap > 1 && a < b) pool.push({ text: `{${a}} and {${b}} are never next to each other.`, test: o => Math.abs(at(o, b) - at(o, a)) > 1 });
       }
     }
+    const useful = pool.filter(c => !start.every(c.test)); // leave out anything the two exact clues already say
     for (;;) {
-      let left = ORDERS;
-      const used = [], spare = [];
-      for (const clue of rng.shuffle(pool)) {
+      let left = start;
+      const used = sure.slice(), spare = [];
+      for (const clue of rng.shuffle(useful)) {
         const after = left.filter(clue.test);
         if (left.length > 1 && after.length < left.length) { used.push(clue); left = after; }
         else spare.push(clue);
       }
       if (used.length > 10) continue;
-      const clues = used.concat(spare.slice(0, 10 - used.length));
+      const clues = rng.shuffle(used.concat(spare.slice(0, 10 - used.length)));
+      // Nobody may solve it from their own clues, and the two exact clues go to different people.
+      const fair = [2, 3, 4].every(n => Array.from({ length: n }, (_, k) => clues.filter((_, c) => c % n === k))
+        .every(hand => !sure.every(c => hand.includes(c)) && ORDERS.filter(o => hand.every(c => c.test(o))).length > 1));
+      if (!fair) continue;
       const sources = ['Scratched on the panel', 'Repair manual, torn page', 'Sticky note', 'Training video, paused', 'Voice memo'];
       return {
         order, panel,
-        cards: rng.shuffle(clues).map((c, i) => ({ from: sources[i % 5], text: c.text })),
-        hints: [`{${order[0]}} goes first.`, `{${order[5]}} goes last.`]
+        cards: clues.map((c, i) => ({ from: sources[i % 5], text: c.text })),
+        hints: places.slice(2, 4).map(exact) // never one the clues already give
       };
     }
   }
@@ -205,35 +211,25 @@
     const bearings = rng.shuffle([40, 80, 130, 170, 210, 260, 290]).slice(0, 4);
     const star = rng.int(0, 3);
     const drift = rng.pick([10, 20, 30]);
-    const burn = rng.int(8, 20), rate = rng.pick([2, 5, 10]), reserve = rng.pick([10, 20, 30]);
-    const speedBand = rng.int(0, 2);
-    const speed = [rng.int(6, 8), rng.int(10, 11), rng.int(13, 15)][speedBand];
-    const angles = rng.shuffle([4, 6, 8]);
-    const heading = (bearings[star] + drift) % 360;
+    const late = rng.int(2, 6), burn = rng.int(6, 18), speedBand = rng.int(0, 2);
+    const angles = rng.shuffle([3, 5, 7, 9]), SPEEDS = ['slow', 'cruising', 'fast'];
+    const heading = (bearings[star] + drift) % 360, chart = k => names.slice(k, k + 2).map((n, i) => `${n} ${bearings[k + i]}°`).join(', ');
     return {
-      heading, burn, angle: angles[speedBand] + 2,
-      // The working for each dial, one line per clue: what to find, and what it says.
-      steps: {
-        heading: [['Earth is in front of', 'View from the window', names[star]], ['Headings of the stars', 'Star chart', names.map((n, i) => `${n} ${bearings[i]}°`).join(', ')], ['Then add', 'Drift gauge', `${drift}°`]],
-        burn: [['Fuel in the tank', 'Fuel gauge', `${burn * rate + reserve} tonnes`], ['Take away what you must keep', 'Flight rules', `${reserve} tonnes`], ['Divide by what burns each second', 'Engine plate', `${rate} tonnes`]],
-        angle: [['Our speed', 'Speedometer', `${speed} kilometres a second`], ['What counts as slow or fast', 'Pilot’s handbook', 'Under 9 is slow, 9 to 12 is cruising, over 12 is fast'], ['Angle for that speed', 'Entry angle table', `Slow ${angles[0]}°, cruising ${angles[1]}°, fast ${angles[2]}°`], ['Then add', 'Damage report', '2°']]
-      },
+      heading, burn, angle: angles[speedBand],
       cards: rng.shuffle([
-        { from: 'Star chart', use: 'heading', text: `Headings: ${names.map((n, i) => `${n} ${bearings[i]}°`).join(', ')}.` },
+        { from: 'Star chart, left half', use: 'heading', text: `Headings: ${chart(0)}.` },
+        { from: 'Star chart, right half', use: 'heading', text: `Headings: ${chart(2)}.` },
         { from: 'View from the window', use: 'heading', text: `Earth is right in front of ${names[star]}.` },
         { from: 'Drift gauge', use: 'heading', text: `${incident.drift}. Add ${drift}° to the heading.` },
-        { from: 'Fuel gauge', use: 'burn time', text: `There are ${burn * rate + reserve} tonnes of fuel in the tank.` },
-        { from: 'Engine plate', use: 'burn time', text: `The engine burns ${rate} tonnes every second.` },
-        { from: 'Flight rules', use: 'burn time', text: `Keep ${reserve} tonnes back for landing. Burn all the rest.` },
-        { from: 'Speedometer', use: 'entry angle', text: `We are doing ${speed} kilometres a second.` },
-        { from: 'Pilot’s handbook', use: 'entry angle', text: 'Under 9 kilometres a second is slow. From 9 to 12 is cruising. Over 12 is fast.' },
-        { from: 'Entry angle table', use: 'entry angle', text: `Slow: ${angles[0]}°. Cruising: ${angles[1]}°. Fast: ${angles[2]}°.` },
-        { from: 'Damage report', use: 'entry angle', text: incident.extra }
+        { from: 'Fuel gauge', use: 'burn time', text: `There is enough fuel for ${burn + late} seconds.` },
+        { from: 'Flight rules', use: 'burn time', text: `Stop ${late} seconds early, to save fuel for landing.` },
+        { from: 'Speedometer', use: 'entry angle', text: `Our speed is ${SPEEDS[speedBand]}.` },
+        ...SPEEDS.map((w, i) => ({ from: `Pilot’s handbook, page ${i + 1}`, use: 'entry angle', text: `If your speed is ${w}, come down at ${angles[i]}°.` }))
       ]),
       hints: [
         `The heading is ${heading}°.`,
         `The burn time is ${burn} seconds.`,
-        `The entry angle is ${angles[speedBand] + 2}°.`
+        `The entry angle is ${angles[speedBand]}°.`
       ]
     };
   }
@@ -255,8 +251,10 @@
     cards.push({ from: 'Damage report', text: incident.damage });
     return {
       quality,
-      cards: rng.shuffle(cards),
-      hints: ['Find the damage report first. It tells you which kind of danger you cannot survive.']
+      // Nobody can name the safe site alone: not by knowing all about it, nor by knowing what is wrong with the other two.
+      cards: share(rng, cards, hand => SITES.filter((_, s) => quality[s] === 'safe' ? keys.every((_, k) => hand.includes(cards[s * 3 + k])) : keys.some((k, i) => bad(s, k) && hand.includes(cards[s * 3 + i])))
+        .some((n, _, all) => quality[SITES.indexOf(n)] === 'safe' || all.length > 1)),
+      hints: [`There is something wrong with site ${SITES[sites[2]]}.`]
     };
   }
 
@@ -270,13 +268,23 @@
     };
   }
 
+  // Shuffle cards until nobody in a small crew can solve the puzzle from their own hand. (Bigger crews hold fewer cards each.)
+  // With a limit, it gives up after that many tries and returns null.
+  function share(rng, cards, solves, limit = Infinity) {
+    for (let tries = 0; tries < limit; tries++) {
+      const mixed = rng.shuffle(cards);
+      if ([2, 3, 4].every(n => Array.from({ length: n }, (_, k) => mixed.filter((_, c) => c % n === k)).every(hand => !solves(hand)))) return mixed;
+    }
+    return null;
+  }
+
   // Deal a stage's cards among the people still playing.
   function deal(cards, seats, seat) {
     const i = seats.indexOf(seat);
     return i < 0 ? [] : cards.filter((_, c) => c % seats.length === i);
   }
 
-  const api = { build, deal, makeRng, ROOMS, GLYPHS, SITES, STAGES, INCIDENTS, ORDERS };
+  const api = { build, deal, share, makeRng, ROOMS, GLYPHS, SITES, STAGES, INCIDENTS, ORDERS };
   if (typeof module !== 'undefined') module.exports = api;
   root.Mission = api;
 })(typeof window === 'undefined' ? globalThis : window);

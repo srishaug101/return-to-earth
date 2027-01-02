@@ -29,8 +29,6 @@
         bell1: b => ring(b, PITCH[1], 0), bell2: b => ring(b, PITCH[2], 0), bell3: b => ring(b, PITCH[3], 0), bell4: b => ring(b, PITCH[4], 0), bell5: b => ring(b, PITCH[5], 0),
         stone: b => { noise(b, 'bandpass', 700, 420, 0, .09, 1, .004, 2); tone(b, 'sine', 210, 120, 0, .09, .4); },
         blip: b => tone(b, 'sine', 420, 940, 0, .09, .3), thud: b => { tone(b, 'sine', 130, 60, 0, .16, .7); noise(b, 'lowpass', 600, 200, 0, .1, .4); },
-        gates: b => { groan(b, 0); boom(b, .7); harp(b, 1, [392, 523, 659]); }, found: b => { ping(b, 0, .3); ping(b, .35, .3); harp(b, .8, [440, 554, 659]); },
-        freed: b => { [523, 659, 784].forEach((f, i) => ring(b, f, i * .18, .24)); song(b, .7, .16); },
         surface: b => { noise(b, 'bandpass', 500, 3800, 0, 1, .7, .5); harp(b, .7, [262, 330, 392, 523, 659, 784], .13); song(b, 1.3, .14); },
         bumpy: b => { [0, .35, .8].forEach(t => { tone(b, 'sine', 140, 50, t, .2, .7); noise(b, 'bandpass', 900, 400, t, .12, .6); }); noise(b, 'bandpass', 400, 2600, 1, .9, .5, .4); harp(b, 1.7, [330, 311, 392], .22); },
         shut: b => { groan(b, 0); groan(b, .6); boom(b, 1.4); blips(b, 1.9, 4, .3); [262, 233, 196, 147].forEach((f, i) => tone(b, 'triangle', f, f, 1.9 + i * .3, 1, .22)); },
@@ -48,12 +46,8 @@
       const set = draft.set || (draft.set = [null, null, null, null]);
       if (draft.at === undefined) draft.at = 0;
       const full = !set.includes(null);
-      return `<p><b>The sea gate is shut, and ${m.who.short} is trapped on the other side.</b> The carvings on it are words in the language of Ossira.</p>
-        <p class="rule"><b>Every clue shows two carvings and two words, but not which is which.</b> Either carving could be either word.</p>
-        <p>The gate opens for anyone who can write this in carvings:</p>
+      return `<p><b>Open the sea gate by writing this in carvings.</b> When two clues share a word, the carving they share is that word.</p>
         <p class="ask-for">“${cap(City.WORDS[s.ask[0]])} ${City.WORDS[s.ask[1]]}, ${City.WORDS[s.ask[2]]} ${City.WORDS[s.ask[3]]}”</p>
-        <h3>How to work them out</h3>
-        <ol class="steps"><li>Find two clues that share a word, such as “${City.WORDS[s.ask[0]]}”.</li><li>The carving that is in both clues must be that word.</li><li>The carving left over in each clue is the other word.</li></ol>
         <div class="slots">${set.map((g, i) => `<button data-slot="${i}" aria-pressed="${draft.at === i}" class="${draft.at === i ? 'on' : ''}">${g === null ? '<span class="blank">?</span>' : Art.glyph(g)}<b>${City.WORDS[s.ask[i]]}</b></button>`).join('')}</div>
         <p>Choose the carving for “<b>${City.WORDS[s.ask[draft.at]]}</b>”:</p>
         <div class="stones">${City.GLYPHS.map((g, i) => `<button data-glyph="${i}">${Art.glyph(i)}<small>${g}</small></button>`).join('')}</div>
@@ -61,36 +55,28 @@
     }
     if (n === 1) {
       const turns = draft.turns || (draft.turns = []), k = turns.length, here = k < 5 && s.doors[k][City.room(turns)], who = m.who.short;
-      const heard = (key, i) => p.known(s.cards.find(c => c[key] === i));
-      const missing = p.live ? 'ask your crew' : 'not heard yet';
-      return `<p><b>You are inside the city. ${cap(who)} came through these tunnels and got trapped in one of the six rooms at the bottom.</b> Take the same turns to find out which room.</p>
-        <p>The tunnel forks five times. At every fork there are two doors, and ${who} went through the one with something nice coming out of it.</p>
-        <div class="trail"><div><h3>What ${who} followed</h3><ol class="steps">${s.lures.map((l, i) => `<li>${cap(City.ORDINAL[i])} fork: ${heard('fork', i) ? `<b>${City.LURES[l]}</b>` : `<i>${missing}</i>`}</li>`).join('')}</ol></div>
-        <div><h3>Which doors it comes from</h3><ul class="steps">${City.LURES.map((l, i) => `<li>${cap(l)}: ${heard('lure', i) ? `<b>${City.SIGNS[s.signs[i]]}</b>` : `<i>${missing}</i>`}</li>`).join('')}</ul></div></div>
-        <div id="tunnels">${Art.tunnels(s.doors, turns)}</div>
-        ${here ? `<p><b>You are at the ${City.ORDINAL[k]} fork.</b> Which door did ${who} take?</p>
+      return `<p><b>${cap(who)} came through these tunnels and is trapped in one of the six rooms.</b> Take the same turns to find her.</p>
+        <p>At every fork, ${who} followed something nice through one door. <b>Put two clues together:</b> what she followed, and the sign on the doors it comes from.</p>
+        <div class="trail"><div id="tunnels">${Art.tunnels(s.doors, turns)}</div>
+        <div class="pick">${here ? `<p><b>You are at the ${City.ORDINAL[k]} fork.</b> Which door did ${who} take?</p>
         <div class="doors">${here.map((g, t) => `<button data-door="${t}">${Art.sign(g)}<span>${t ? 'Right' : 'Left'}: <b>${City.SIGNS[g]}</b></span></button>`).join('')}</div>` : `<p>Your turns lead to room <b>${City.ROOMS[City.room(turns)]}</b>.</p>`}
         <button data-back ${k ? '' : 'disabled'}>Go back one fork</button>
-        <button class="go" data-send ${k === 5 ? '' : 'disabled'}>${k === 5 ? `Search room ${City.ROOMS[City.room(turns)]}` : `${5 - k} ${k === 4 ? 'fork' : 'forks'} to go`}</button>`;
+        <button class="go" data-send ${k === 5 ? '' : 'disabled'}>${k === 5 ? `Search room ${City.ROOMS[City.room(turns)]}` : `${5 - k} ${k === 4 ? 'fork' : 'forks'} to go`}</button></div></div>`;
     }
     if (n === 2) {
       const notes = draft.notes || (draft.notes = []);
-      const line = i => { const c = s.cards.find(x => x.spot === i); return `<li>${p.known(c) ? `<b>${c.text}</b>` : `<i>${p.live ? 'Ask your crew for the' : 'Not heard yet: the'} ${City.ORDINAL[i]} note</i>`}</li>`; };
-      return `<p><b>You found ${m.who.who}, behind locked palace doors.</b> Play the song of the bells to open them. It has six notes.</p>
-        <p>Start with the first note. Then count up or down from the note you just played. Bell 1 is the lowest and bell 5 is the highest.</p>
-        <ol class="steps">${[0, 1, 2, 3, 4, 5].map(line).join('')}</ol>
-        <div id="tune">${Art.tune(notes)}</div>
-        <div class="bells">${[1, 2, 3, 4, 5].map(b => `<button data-bell="${b}" aria-label="Bell ${b}" ${notes.length > 5 ? 'disabled' : ''}>${Art.bell(b)}<b>${b}</b></button>`).join('')}</div>
-        <div class="turn"><button data-undo ${notes.length ? '' : 'disabled'}>Undo a note</button><button data-hear ${notes.length ? '' : 'disabled'}>Hear it</button></div>
-        <button class="go" data-send ${notes.length === 6 ? '' : 'disabled'}>${notes.length === 6 ? 'Play it to the doors' : `${6 - notes.length} ${notes.length === 5 ? 'note' : 'notes'} to go`}</button>`;
+      return `<p><b>${m.who.short} is behind these doors. Play the six-note song to open them.</b> Bell 1 is the lowest and bell 5 is the highest.</p>
+        <div class="duo"><div id="tune">${Art.tune(notes)}</div>
+        <div class="pick"><div class="turn"><button data-undo ${notes.length ? '' : 'disabled'}>Undo a note</button><button data-hear ${notes.length ? '' : 'disabled'}>Hear it</button></div>
+        <button class="go" data-send ${notes.length === 6 ? '' : 'disabled'}>${notes.length === 6 ? 'Play it to the doors' : `${6 - notes.length} ${notes.length === 5 ? 'note' : 'notes'} to go`}</button></div></div>
+        <div class="bells">${[1, 2, 3, 4, 5].map(b => `<button data-bell="${b}" aria-label="Bell ${b}" ${notes.length > 5 ? 'disabled' : ''}>${Art.bell(b)}<b>${b}</b></button>`).join('')}</div>`;
     }
     const out = draft.out || (draft.out = []);
     const votes = c => state.players.filter(x => x.vote === c && !x.away).map(x => esc(x.name)).join(', ');
     const need = Math.floor(p.active().length / 2) + 1;
     const cast = City.PAIRS.map((two, c) => votes(c) && `<li><b>${votes(c)}</b>: throw out ${names(two)}</li>`).join('');
     const weight = i => p.known(s.cards.find(c => c.text.includes(`The ${City.THINGS[i].name} weighs`)));
-    return `<p><b>${cap(m.who.short)} is free, but now the submarine is too heavy to rise.</b> Throw out exactly two things.</p>
-      <ol class="steps"><li>Find out how many kilos you have to lose.</li><li>Find out which three things you need for the way out. Keep those.</li><li>Of the other three, choose the two that are heavy enough together.</li></ol>
+    return `<p><b>The submarine is too heavy to rise. Throw out two things that weigh at least ${s.target} kilos together.</b> Keep the three that you need for the way out.</p>
       <div class="cargo">${City.THINGS.map((t, i) => `<button data-thing="${i}" aria-pressed="${out.includes(i)}" class="${out.includes(i) ? 'on' : ''}">${Art.thing(i)}<b>${cap(t.name)}</b><small>${weight(i) ? `${s.kilos[i]} kilos` : p.live ? 'Ask your crew' : 'Weight not heard yet'}</small></button>`).join('')}</div>
       <p class="once">You get one try. ${p.live ? `When ${need} of you choose the same two things, it is final.` : 'Your choice is final.'}</p>
       ${cast ? `<ul class="cast">${cast}</ul>` : ''}
@@ -179,7 +165,7 @@
       ['clues', 'Read the carvings, follow the trail through the tunnels and play the song that opens the palace.'],
       ['safe', 'Choose what to throw out so the submarine can rise. You get one try, and there are three ways it can end.']
     ],
-    cues: { right: ['gates', 'found', 'freed'], click: ['stone', 'drift', 'blip', 'thud'], end: { safe: 'surface', rough: 'bumpy', lost: 'shut' } },
+    cues: { click: ['stone', 'drift', 'blip', 'thud'], end: { safe: 'surface', rough: 'bumpy', lost: 'shut' } },
     // Every minute or so, the sea reminds you it is there.
     mood() {
       const now = Date.now();

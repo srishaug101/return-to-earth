@@ -17,10 +17,17 @@
     const gasp = (b, at) => { for (let i = 0; i < 4; i++) noise(b, 'bandpass', 500 + i * 170, 1500 + i * 120, at + i * .05, .42, .22, .25, 3); };
     return {
       scenes: {
-        // Stacey's recordings (toast-sounds.js). The storm runs through the whole story, the music box until the accident.
+        // Stacey's recordings (toast-sounds.js). The storm runs through the whole story, the music box until the piece ends.
         party() { bed('storm', .9); bed('musicbox', .9, 0, .3); },
-        // Thorne speaks, so the storm and the music box drop back.
-        toast(b) { bed('storm', .35); bed('musicbox', .35); clip(b, 'speech', .9, 2); },
+        // The piece ends while the scene is up, and then a floorboard creaks.
+        music(b) {
+          bed('storm', .5);
+          const g = bed('musicbox', .9), t = g.context.currentTime;
+          g.gain.setTargetAtTime(0, t + 5, .3);
+          for (let i = 0; i < 10; i++) tone(b, 'sawtooth', 120 + (i % 5) * 17, 130 + (i % 5) * 19, 6.6 + i * .07, .06, .1, .01, 900);
+        },
+        // Thorne speaks, so the storm drops back. The music has stopped by now.
+        toast(b) { bed('storm', .35); clip(b, 'speech', .9, 2); },
         // One accident for each method. Each lands at .45 s, when the picture shakes.
         glass(b) { bed('storm', .6); clip(b, 'glass', .45, 1.5); },
         chandelier(b) { bed('storm', .6); clip(b, 'pipe', .45, 1.1); clip(b, 'glass', .5, 1.5); },
@@ -34,10 +41,6 @@
         ratchet: b => [0, .045].forEach(t => { noise(b, 'bandpass', 3000, 2400, t, .035, 1.6, .002, 4); tone(b, 'square', 240, 160, t, .035, .16); }),
         dial: b => { noise(b, 'bandpass', 4200, 3600, 0, .03, 1.8, .002, 5); tone(b, 'triangle', 1500, 1100, .01, .05, .24); },
         page: b => noise(b, 'bandpass', 900, 3600, 0, .18, .5, .06, 1.4),
-        // Breakthroughs: the clock strikes, the drawer creaks open, the room gasps.
-        strikes: b => { [0, .55, 1.1].forEach(t => bell(b, 330, t, .3)); [392, 523].forEach((f, i) => tone(b, 'triangle', f, f, 1.2 + i * .14, .6, .2)); },
-        drawer: b => { noise(b, 'bandpass', 3200, 2600, 0, .04, .8, .002, 6); tone(b, 'square', 180, 90, .03, .06, .2, .005, 900); for (let i = 0; i < 14; i++) tone(b, 'sawtooth', 150 + i * 13, 160 + i * 14, .22 + i * .045, .05, .09, .008, 1300); noise(b, 'lowpass', 500, 220, .85, .25, .5); [392, 523, 659].forEach((f, i) => tone(b, 'triangle', f, f, 1 + i * .13, .5, .2)); },
-        gasps: b => { gasp(b, 0); gasp(b, .25); strings(b, .3, .1); tone(b, 'sine', 90, 40, .3, .8, .7); [294, 370, 494].forEach((f, i) => tone(b, 'triangle', f, f, 1 + i * .15, .6, .2)); },
         // Endings: a police siren, footsteps in the rain, a car leaving.
         closed: b => { for (let i = 0; i < 4; i++) { tone(b, 'triangle', 660, 660, i * .8, .4, .1, .04, 1800); tone(b, 'triangle', 495, 495, i * .8 + .4, .4, .1, .04, 1800); } bell(b, 262, .1, .25); [262, 330, 392, 523, 659].forEach((f, i) => tone(b, 'triangle', f, f, 1 + i * .17, 1.1, .24)); },
         walked: b => { noise(b, 'lowpass', 900, 900, 0, 4.4, .2, .5); for (let i = 0; i < 6; i++) { tone(b, 'sine', 130, 60, .4 + i * .52, .12, .5 - i * .06); noise(b, 'bandpass', 1300, 500, .4 + i * .52, .07, .3 - i * .04, .004, 2); } noise(b, 'bandpass', 500, 2600, .1, .22, .5, .12, 2); [330, 311, 294, 277].forEach((f, i) => tone(b, 'triangle', f, f, 1 + i * .5, .8, .16)); bell(b, 196, 3.2, .3); },
@@ -61,28 +64,25 @@
     const { n, mission: m, draft, state, esc } = p;
     if (n === 0) {
       if (draft.t === undefined) draft.t = 60;
-      return `<p><b>Augustus Thorne has been murdered.</b> ${m.method.brief}</p>
-        <p>Work out exactly when, then set the clock. You will need the time to check everyone’s alibi. The clocks in this house do not agree with each other.</p>
-        <div id="dialClock">${Art.clockFace(480 + draft.t)}</div><output id="setTime">${Case.time(draft.t)}</output>
-        <div class="turn"><button data-shift="-60">1 hour back</button><button data-shift="60">1 hour on</button><button data-shift="-5">5 minutes back</button><button data-shift="5">5 minutes on</button></div>
-        <p>You can also drag the long hand around the clock.</p>
-        <button class="go" data-send>The killer struck at ${Case.time(draft.t)}</button>`;
+      return `<p><b>Augustus Thorne has been murdered.</b> ${m.method.brief} <b>Work out what time the killer was at ${m.method.place}.</b></p>
+        <ol class="evening" aria-label="The evening, in order"><li>Dinner</li><li>Piano</li><li>Music stops</li><li class="now">Killer at ${m.method.place}</li><li>Toast</li></ol>
+        <div class="when"><div class="pick"><ol class="steps"><li>Find out what the hall clock said when dinner began.</li><li>The hall clock is wrong. Correct it to get the real time.</li><li>Add the minutes until the piano started.</li><li>Add the minutes the music lasted.</li><li>Add the minutes until the killer came.</li></ol>
+        <div class="turn"><button data-shift="-60">1 hour back</button><button data-shift="60">1 hour on</button><button data-shift="-5">5 min back</button><button data-shift="5">5 min on</button></div></div>
+        <div class="pick"><p><b>This clock is for your answer.</b> It is not the hall clock.</p><div id="dialClock">${Art.clockFace(480 + draft.t)}</div><output id="setTime">${Case.time(draft.t)}</output></div></div>
+        <button class="go" data-send>The killer was there at ${Case.time(draft.t)}</button>`;
     }
     if (n === 1) {
       if (!draft.code) draft.code = [0, 0, 0, 0];
-      return `<p>Who wanted Thorne dead? He kept his guests’ secrets in a locked desk. The four numbers are hidden on his shelves. Your crew’s notes say what to count, and what not to.</p>
-        <div id="shelves">${Art.shelves(p.stage.shelf)}</div>
-        <div class="lock four">${draft.code.map((d, i) => `<div><button data-digit="${i}" data-by="1" aria-label="Number ${i + 1} up"><svg viewBox="0 0 20 12"><path d="M3 10l7-7 7 7"/></svg></button><output class="digit" aria-label="Number ${i + 1}">${d}</output><button data-digit="${i}" data-by="9" aria-label="Number ${i + 1} down"><svg viewBox="0 0 20 12"><path d="M3 2l7 7 7-7"/></svg></button><b>${i + 1}</b></div>`).join('')}</div>
-        <button class="go" data-send>Try the lock</button>`;
+      return `<p><b>Open Thorne’s locked desk.</b> The four numbers are on his shelves. Your crew’s clues say what to count, and in what order.</p>
+        <div class="duo"><div id="shelves">${Art.shelves(p.stage.shelf)}</div>
+        <div class="pick"><div class="lock four">${draft.code.map((d, i) => `<div><button data-digit="${i}" data-by="1" aria-label="Number ${i + 1} up"><svg viewBox="0 0 20 12"><path d="M3 10l7-7 7 7"/></svg></button><output class="digit" aria-label="Number ${i + 1}">${d}</output><button data-digit="${i}" data-by="9" aria-label="Number ${i + 1} down"><svg viewBox="0 0 20 12"><path d="M3 2l7 7 7-7"/></svg></button><b>${i + 1}</b></div>`).join('')}</div>
+        <button class="go" data-send>Try the lock</button></div></div>`;
     }
     if (n === 2) {
       const on = draft.liars || (draft.liars = []);
       // A guest's room is filled in once this player holds the statement or someone has put it on the case board.
       const heard = g => { const c = p.stage.cards.find(x => x.from === `${m.guests[g].name}’s statement`); return p.known(c); };
-      return `<p>The killer struck at <b>${m.when}</b>. Each guest says where they were at that moment. <b>Exactly two of them are lying, and one of those two is the murderer.</b></p>
-        <h3>How to catch a liar</h3>
-        <ol class="steps"><li>Find out which room each guest says they were in.</li><li>Was that room locked at ${m.when}? Then that guest is lying.</li><li>Did a witness see that guest’s color in a different room at ${m.when}? Then that guest is lying too.</li></ol>
-        <p>You can also clear people. Two guests vouch for each other, and a guest who was seen where they said they were is telling the truth.</p>
+      return `<p><b>Two guests are lying about where they were at ${m.when}. One of them is the murderer.</b> A guest is lying if that room was locked, or if somebody saw them in a different one.</p>
         <div class="suspects">${m.guests.map((_, g) => `<button data-guest="${g}" aria-pressed="${on.includes(g)}" class="${on.includes(g) ? 'on' : ''}">${suspect(m, g, `<span>${heard(g) ? `Says: ${p.stage.said[g]}` : p.live ? 'Ask your crew' : 'Not heard yet'}</span>`)}</button>`).join('')}</div>
         <button class="go" data-send ${on.length === 2 ? '' : 'disabled'}>${on.length === 2 ? `${both(...on.map(g => m.guests[g].name))} are lying` : on.length ? 'Pick one more' : 'Pick two guests'}</button>`;
     }
@@ -91,11 +91,10 @@
     const need = Math.floor(p.active().length / 2) + 1;
     const cast = [0, 1, 2, 3, 4, 5].filter(votes).map(c => `<li><b>${votes(c)}</b>: ${name(Math.floor(c / 3))}, because of ${s.proofs[c % 3]}</li>`).join('');
     const ready = draft.who !== undefined && draft.proof !== undefined;
-    return `<p>Both of them lied, and both had a reason to want Thorne dead. Only one murdered him. The other was just hiding something embarrassing.</p>
-      <div class="suspects two">${[0, 1].map(i => `<button data-who="${i}" aria-pressed="${draft.who === i}" class="${draft.who === i ? 'on' : ''}">${suspect(m, s.suspects[i], `<span>${m.motive[s.suspects[i]]}</span>`)}</button>`).join('')}</div>
-      <h3>Which clue proves it?</h3><p>Solid proof fits the killer and nobody else, and it was left tonight.</p>
+    return `<p><b>Who did it, and what proves it?</b> The right clue fits only one of them. Ignore anything that was there before tonight.</p>
+      <div class="suspects two">${[0, 1].map(i => `<button data-who="${i}" aria-pressed="${draft.who === i}" class="${draft.who === i ? 'on' : ''}">${suspect(m, s.suspects[i])}</button>`).join('')}</div>
       <div class="proofs">${s.proofs.map((t, i) => `<button data-proof="${i}" aria-pressed="${draft.proof === i}" class="${draft.proof === i ? 'on' : ''}">${cap(t)}</button>`).join('')}</div>
-      <p class="once">You get one accusation. ${p.live ? `When ${need} of you choose the same person and the same clue, it is final.` : 'Your choice is final.'}</p>
+      <p class="once">You get one try. ${p.live ? `When ${need} of you choose the same person and the same clue, it is final.` : 'Your choice is final.'}</p>
       ${cast ? `<ul class="cast">${cast}</ul>` : ''}
       <button class="go" data-send ${ready ? '' : 'disabled'}>${ready ? `Accuse ${name(draft.who)}` : draft.who === undefined ? 'Choose a suspect' : 'Choose a clue'}</button>`;
   }
@@ -141,7 +140,7 @@
       if (t === p.draft.t) return;
       p.draft.t = t; Sound.play('ratchet');
       $('dialClock').innerHTML = Art.clockFace(480 + t); $('setTime').textContent = Case.time(t);
-      el.querySelector('.go').textContent = `The killer struck at ${Case.time(t)}`; el.shown = null;
+      el.querySelector('.go').textContent = `The killer was there at ${Case.time(t)}`; el.shown = null;
     }
     addEventListener('pointermove', e => { if (Game.dragging && $('dialClock')) turn(e); });
     for (const done of ['pointerup', 'pointercancel']) addEventListener(done, () => { Game.dragging = false; });
@@ -203,7 +202,7 @@
       ['safe', 'Name the killer before midnight. You get one try, and there are three ways it can end.']
     ],
     cues: {
-      right: ['strikes', 'drawer', 'gasps'], click: ['ratchet', 'dial', 'page', 'page'],
+      click: ['ratchet', 'dial', 'page', 'page'],
       end: { safe: 'closed', rough: 'walked', lost: 'away' }
     },
     // Every minute or so, the house reminds you it is there.
@@ -214,16 +213,16 @@
       this.next = now + 40000 + Math.random() * 35000;
       Sound.play(['far', 'creak', 'gust'][Math.floor(Math.random() * 3)]);
     },
-    scenes: 5,
+    scenes: 6,
     scene(m, page) {
       const four = m.guests.slice(0, 4).map(g => g.look);
       const [sound, art, move] = [
-        ['party', () => Art.panel('party'), 'still'], ['toast', () => Art.panel('toast'), 'still'], [m.key, () => Art.panel(m.key, four), 'hit'],
+        ['party', () => Art.panel('party'), 'still'], ['music', () => Art.panel('music'), 'still'], ['toast', () => Art.panel('toast'), 'still'], [m.key, () => Art.panel(m.key, four), 'hit'],
         ['body', () => Art.panel('body', [m.key, four]), 'still'], ['accuse', () => Art.panel('lineup', m.guests.map(g => g.look)), 'alarm']
       ][page];
       return {
         sound, move, art: art(), at: '.45s',
-        caption: m.method.story[page], shout: page === 3 ? 'Murder!' : page === 4 && m.method.shout
+        caption: m.method.story[page], shout: page === 4 ? 'Murder!' : page === 5 && m.method.shout
       };
     },
     task, click, send, mount, ending

@@ -6,7 +6,11 @@
   let ctx, master, hiss, scene = null, muted = false;
   try { muted = localStorage.getItem('rte-muted') === 'true'; } catch (e) { /* private browsing */ }
 
-  function wake() {
+  let ran = false, idle = 0, clockWas = -1; // has this sound system ever played, and how many checks in a row its clock has stood still
+  // tap: this is a real tap, the only moment a phone lets a sound system start.
+  function wake(tap) {
+    // After a phone call, a locked screen or a switch to another app, a phone can leave the old one silent for good. Start a new one.
+    if (tap && ctx && ran && (ctx.state !== 'running' || idle > 1)) renew();
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       master = ctx.createGain();
@@ -20,12 +24,23 @@
       const d = hiss.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     Object.values(clips).forEach(unpack);
   }
+  function renew() {
+    const old = ctx;
+    scene = null; Object.keys(beds).forEach(k => delete beds[k]);
+    ctx = null; ran = false; idle = 0; clockWas = -1;
+    if (old) { try { old.suspend().catch(() => {}); } catch (e) { /* already gone */ } setTimeout(() => { try { old.close().catch(() => {}); } catch (e) { /* already gone */ } }, 5000); }
+  }
+  setInterval(() => {
+    if (!ctx) return;
+    const moving = ctx.state === 'running' && ctx.currentTime !== clockWas;
+    clockWas = ctx.currentTime; idle = moving ? 0 : idle + 1; ran = ran || moving;
+  }, 200);
   // Phones only allow sound after a tap, so every tap makes sure it is on.
   // iPhones and iPads count the end of the tap, not the start.
-  ['pointerdown', 'touchend', 'click'].forEach(kind => addEventListener(kind, () => { try { wake(); } catch (e) { /* no audio here */ } }, true));
+  ['pointerdown', 'touchend', 'click'].forEach(kind => addEventListener(kind, () => { try { wake(kind === 'click'); } catch (e) { /* no audio here */ } }, true));
 
   function shape(node, bus, at, dur, vol, attack) {
     const g = ctx.createGain();
@@ -77,7 +92,7 @@
   function bed(name, vol, from = 0, fade = 1.2) {
     wanted[name] = true;
     const t = ctx.currentTime, old = beds[name];
-    if (old) { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(vol, t, .4); return; }
+    if (old) { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(vol, t, .4); return old; }
     const g = beds[name] = ctx.createGain();
     g.gain.value = 0; g.gain.setTargetAtTime(vol, t, fade / 3); g.connect(master);
     fetched(name).then(c => unpack(c).then(sound => {
@@ -86,6 +101,7 @@
       n.buffer = sound; n.loop = true; [n.loopStart, n.loopEnd] = c.loop;
       n.connect(g); n.start(0, c.loop[0] + from);
     })).catch(() => { /* sound is optional */ });
+    return g;
   }
   function clearBeds(keep) {
     Object.keys(beds).filter(k => !keep[k]).forEach(k => {
@@ -145,6 +161,14 @@
   };
 
   const EFFECTS = {
+    // A puzzle is solved: the recording, or the made-up chime if it has not loaded.
+    solved: b => {
+      if (!clips.success) return EFFECTS.right(b);
+      unpack(clips.success).then(sound => {
+        const n = ctx.createBufferSource(), g = ctx.createGain();
+        n.buffer = sound; g.gain.value = .5; n.connect(g).connect(b); n.start();
+      }).catch(() => { /* sound is optional */ });
+    },
     right: b => [392, 523, 784].forEach((f, i) => tone(b, 'triangle', f, f, i * .13, .4, .3)),
     wrong: b => { tone(b, 'sawtooth', 160, 70, 0, .55, .4, .01, 900); noise(b, 'lowpass', 900, 100, 0, .4, .4); },
     tick: b => { tone(b, 'square', 900, 500, 0, .03, .1); noise(b, 'highpass', 3000, 3000, 0, .02, .12); },
@@ -187,7 +211,9 @@
     stop() { try { stop(); if (ctx) clearBeds({}); } catch (e) { /* sound is optional */ } },
     get muted() { return muted; },
     // True while the browser is holding the sound back until the player taps something.
-    get blocked() { return !muted && !!ctx && ctx.state !== 'running'; },
+    get blocked() { return !muted && !!ctx && idle > 1; },
+    // Call from a tap: throws away a sound system that may have gone silent while the phone was waiting.
+    fresh() { try { if (ctx) renew(); wake(); } catch (e) { /* sound is optional */ } },
     toggle() {
       muted = !muted;
       try { localStorage.setItem('rte-muted', muted); } catch (e) { /* private browsing */ }

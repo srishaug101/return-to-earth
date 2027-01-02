@@ -126,11 +126,21 @@
 
   // ---------- First load ----------
   // Solo games are never kept once someone is back here, however they got here.
+  // Show or hide a password. It goes back to dots when the form is sent.
+  function show(button, on) {
+    $(button.dataset.show).type = on ? 'text' : 'password';
+    button.textContent = on ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+  }
+  document.querySelectorAll('[data-show]').forEach(button => {
+    button.onclick = () => show(button, $(button.dataset.show).type === 'password');
+    button.closest('form').addEventListener('submit', () => show(button, false));
+  });
   addEventListener('pageshow', () => Backend.practice.clear());
   // The video file is added separately. Without it, the space closes up.
   if (VOICE_CREDIT) $('watch').querySelector('h2').insertAdjacentHTML('beforeend', `<small style="display:block;font:600 16px/1.5 'Shantell Sans',sans-serif;margin-top:8px">${VOICE_CREDIT}</small>`);
   $('film').querySelector('source').onerror = () => { $('watch').hidden = true; };
-  $('doorArt').innerHTML = Art.hero();
+  $('doorArt').innerHTML = HeistArt.planning();
   const invited = location.hash.match(/^#join-([a-z]{5})$/i);
   const arrived = Backend.ready ? login.arrived() : null;
   tab('in');
