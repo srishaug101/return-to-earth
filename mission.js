@@ -205,13 +205,19 @@
     const bearings = rng.shuffle([40, 80, 130, 170, 210, 260, 290]).slice(0, 4);
     const star = rng.int(0, 3);
     const drift = rng.pick([10, 20, 30]);
-    const burn = rng.int(8, 20), rate = rng.int(2, 5), reserve = rng.pick([10, 20, 30]);
+    const burn = rng.int(8, 20), rate = rng.pick([2, 5, 10]), reserve = rng.pick([10, 20, 30]);
     const speedBand = rng.int(0, 2);
     const speed = [rng.int(6, 8), rng.int(10, 11), rng.int(13, 15)][speedBand];
     const angles = rng.shuffle([4, 6, 8]);
     const heading = (bearings[star] + drift) % 360;
     return {
       heading, burn, angle: angles[speedBand] + 2,
+      // The working for each dial, one line per clue: what to find, and what it says.
+      steps: {
+        heading: [['Earth is in front of', 'View from the window', names[star]], ['Headings of the stars', 'Star chart', names.map((n, i) => `${n} ${bearings[i]}°`).join(', ')], ['Then add', 'Drift gauge', `${drift}°`]],
+        burn: [['Fuel in the tank', 'Fuel gauge', `${burn * rate + reserve} tonnes`], ['Take away what you must keep', 'Flight rules', `${reserve} tonnes`], ['Divide by what burns each second', 'Engine plate', `${rate} tonnes`]],
+        angle: [['Our speed', 'Speedometer', `${speed} kilometres a second`], ['What counts as slow or fast', 'Pilot’s handbook', 'Under 9 is slow, 9 to 12 is cruising, over 12 is fast'], ['Angle for that speed', 'Entry angle table', `Slow ${angles[0]}°, cruising ${angles[1]}°, fast ${angles[2]}°`], ['Then add', 'Damage report', '2°']]
+      },
       cards: rng.shuffle([
         { from: 'Star chart', use: 'heading', text: `Headings: ${names.map((n, i) => `${n} ${bearings[i]}°`).join(', ')}.` },
         { from: 'View from the window', use: 'heading', text: `Earth is right in front of ${names[star]}.` },
@@ -226,7 +232,8 @@
       ]),
       hints: [
         `The heading is ${heading}°.`,
-        `The burn time is ${burn} seconds.`
+        `The burn time is ${burn} seconds.`,
+        `The entry angle is ${angles[speedBand] + 2}°.`
       ]
     };
   }
@@ -269,7 +276,7 @@
     return i < 0 ? [] : cards.filter((_, c) => c % seats.length === i);
   }
 
-  const api = { build, deal, ROOMS, GLYPHS, SITES, STAGES, INCIDENTS, ORDERS };
+  const api = { build, deal, makeRng, ROOMS, GLYPHS, SITES, STAGES, INCIDENTS, ORDERS };
   if (typeof module !== 'undefined') module.exports = api;
   root.Mission = api;
 })(typeof window === 'undefined' ? globalThis : window);

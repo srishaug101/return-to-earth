@@ -1,10 +1,10 @@
-# Return to Earth
+# Plot Together
 
-A team game for online meetings. Crews of 2 to 10 people each see different clues, talk them through and race to land a damaged spaceship.
+Story games for teams on a video call: Return to Earth, The Last Toast, Sunken City and The Midnight Heist. Crews of 2 to 10 people each see different clues, talk them through and race the clock. One room holds up to 200 people.
 
 ## Try it without setup
 
-Open `earth.html` in a browser and choose **Fly the practice mission**.
+Open `index.html` in a browser and press **Try the game** on any game.
 
 ## Turn on real crews
 
@@ -27,9 +27,9 @@ Open `earth.html` in a browser and choose **Fly the practice mission**.
 
 Anyone with an account can host. Players never need one.
 
-**4. The video**
+**4. The videos**
 
-Save the exported video as `how-it-works.mp4` beside `index.html`. Without it, the video section stays hidden.
+`how-site.mp4` plays on the front page. The other `how-` videos open from **See how it works**, and `games.js` names them.
 
 ## Add a game
 
@@ -57,6 +57,7 @@ If someone drops off the call, a crewmate presses **Dropped out** beside their n
 
 ## Good to know
 
+- Supabase's free plan allows 200 live connections, so use a paid plan for a full room of 200. Teams allows 50 breakout rooms.
 - A free Supabase project pauses after a week without use. Open the dashboard and wake it the day before a session.
 - Rooms, names and messages are deleted the next time someone opens a room, once they are two days old.
 - Answers are worked out in the browser, so someone technical could look them up. Move that check to the server before offering prizes or selling the game.
@@ -71,8 +72,13 @@ If someone drops off the call, a crewmate presses **Dropped out** beside their n
 | `earth.html` | Every Return to Earth screen and its styling |
 | `app.js` | Runs the game on screen |
 | `mission.js` | Story, clues, puzzles and endings |
+| `toast.html`, `toast.js`, `case.js`, `toast-art.js` | The Last Toast: screens, puzzles, clues and artwork |
+| `city.html`, `sunken.js`, `city.js`, `city-art.js` | Sunken City: screens, puzzles, clues and artwork |
+| `heist.html`, `vault.js`, `heist.js`, `heist-art.js` | The Midnight Heist: screens, puzzles, clues and artwork |
+| `*-sounds.js` | Recorded sounds for each game's opening |
+| `how-*.mp4`, `how-*.jpg` | The videos and their pictures |
 | `art.js` | All the illustrations |
-| `sound.js` | All the sound, made in code |
+| `sound.js` | Plays the recordings, and makes every other sound in code |
 | `backend.js` | Talks to Supabase, or runs practice mode |
 | `config.js` | Your Supabase details |
 | `setup.sql` | Creates the database |

@@ -78,7 +78,7 @@ svg{display:block;width:100%}.defs{position:absolute;width:0;height:0}[hidden]{d
       <p>You get two scripted crewmates, Reyes and Lindqvist. Ask them what they can see. The mission is different every time.</p>
       <button class="go" id="practiceGo">Fly the practice mission</button><button class="plain" id="practiceBack" hidden>Continue your last mission</button></div>
   </div></div>
-  <div class="how"><div class="page"><h2>How a mission works</h2><div id="watch" style="max-width:900px;margin-top:20px"><video id="film" controls playsinline preload="metadata" poster="how-it-works.jpg" aria-label="How Return to Earth works, a 49 second video with captions"><source src="how-it-works.mp4" type="video/mp4"></video></div><ol id="howList"></ol>
+  <div class="how"><div class="page"><h2>How a mission works</h2><div id="watch" style="max-width:900px;margin-top:20px"><video id="film" controls playsinline preload="metadata" poster="how-earth.jpg" aria-label="How Return to Earth works, a 30 second video with captions"><source src="how-earth.mp4" type="video/mp4"></video></div><ol id="howList"></ol>
     <p>A wrong answer costs 45 seconds of air. A hint costs a minute.</p></div></div>
 </main>
 
@@ -163,7 +163,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;text-decora
 .wheel{height:104px;margin:4px 0;background:var(--peach);overflow:hidden;display:grid;align-content:center;justify-items:center;gap:6px;cursor:ns-resize;touch-action:none;user-select:none;box-shadow:inset 0 14px 0 -4px #1c0b2b33,inset 0 -14px 0 -4px #1c0b2b33}
 .wheel *{pointer-events:none}.wheel .glyph{width:42px;max-width:92%;height:42px;border:0;background:none;margin:0}.wheel .glyph:not(:nth-child(2)){opacity:.35}
 .dial{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:8px;align-items:center}.dial output{grid-column:1/-1;font-weight:800;font-size:19px}.dial{border-top:3px solid var(--ink);padding-top:12px}.dial p{grid-column:1/-1;line-height:1.4}.dial p span{display:block;background:var(--peach);padding:6px 10px;margin-top:6px}.dial button{padding:0;font-size:24px}
-.dial input{accent-color:var(--orchid);padding:0;border:0;background:none}
+.dial .work{grid-column:1/-1;display:grid;gap:6px}.steps{margin:0;padding:8px 12px 8px 32px;background:var(--peach);display:grid;gap:4px;line-height:1.35}.dial input{accent-color:var(--orchid);padding:0;border:0;background:none}
 #cockpit svg{border:var(--line)}
 .sites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sites button{display:grid;gap:4px;min-height:96px;padding:8px 4px}.sites button.on{background:var(--coral)}.sites small{font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .once{background:var(--ink);color:var(--white);padding:10px 14px;font-weight:600}
@@ -191,7 +191,7 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 #end .page{display:grid;gap:16px;max-width:960px}#end .frame{border:8px solid var(--white);outline:4px solid var(--ink)}#end .frame svg{aspect-ratio:10/7;max-height:56vh}
 #end .why{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}#end .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#end .facts b{display:block;font:400 clamp(24px,6vw,40px)/1.1 'Dela Gothic One',Impact,sans-serif}
 </style>
-<main id="end" class="view" hidden><div class="page"><div class="frame" id="endArt"></div><div class="box" id="endText"></div><div class="box" id="endRace"><h3 style="margin-bottom:12px">The race home</h3><div class="track" id="endTrack"></div></div><div><button class="go" id="endHome">Back to the start</button></div></div></main>
+<main id="end" class="view" hidden><div class="page"><div class="frame" id="endArt"></div><div class="box" id="endText"></div><div class="box" id="endRace"><h3 style="margin-bottom:12px">The race home</h3><div class="track" id="endTrack"></div></div><div style="display:flex;flex-wrap:wrap;gap:14px"><button class="go" id="endAgain" hidden>Play again</button><button id="endHome">Back to the start</button></div></div></main>
 <p class="err" id="gameErr" role="alert" style="position:fixed;left:0;right:0;bottom:0;z-index:8"></p>
 <div id="toast" role="status" hidden></div>
 
@@ -199,7 +199,10 @@ p.hint{background:var(--peach);border:3px solid var(--ink);padding:10px 14px}
 <script src="mission.js"></script>
 <script src="art.js"></script>
 <script src="sound.js"></script>
+<script src="earth-sounds.js"></script>
 <script src="backend.js"></script>
+<script src="games.js"></script>
+<script src="earth.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

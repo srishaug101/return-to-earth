@@ -34,10 +34,9 @@ alter table rte_crews add column if not exists hints_used int not null default 0
 -- mode: hall (waiting), split (host shuffled people), pick (people choose their Teams room)
 alter table rte_rooms add column if not exists mode text not null default 'hall';
 alter table rte_rooms drop constraint if exists rte_rooms_crew_count_check;
-alter table rte_rooms add constraint rte_rooms_crew_count_check check (crew_count between 0 and 40);
+alter table rte_rooms add constraint rte_rooms_crew_count_check check (crew_count between 0 and 100);
 
 -- Anyone with an account can host. Players never need one.
-drop table if exists rte_organizers cascade;
 -- One set of rooms serves every game on the site; this says which game a room is for.
 alter table rte_rooms add column if not exists game text not null default 'return-to-earth';
 alter table rte_rooms add column if not exists owner uuid references auth.users on delete cascade;
@@ -80,6 +79,7 @@ drop function if exists rte_open_rooms(text, uuid, int);
 drop function if exists rte_move(text, uuid, int, int, int);
 drop function if exists rte_roster(text, uuid);
 drop function if exists rte_create(int, int);
+drop function if exists rte_create(int);
 drop function if exists rte_join(text, int, text);
 
 create or replace function rte_need_organizer() returns void
@@ -116,7 +116,7 @@ language sql security definer set search_path = public as $$
 $$;
 
 -- Host: open a room. Rooms older than two days are cleared out here.
-create or replace function rte_create(p_minutes int) returns json
+create or replace function rte_create(p_minutes int, p_game text default 'return-to-earth') returns json
 language plpgsql security definer set search_path = public as $$
 declare r rte_rooms; letters text := 'BCDFGHJKLMNPQRSTVWXZ'; c text;
 begin
@@ -130,8 +130,8 @@ begin
     for i in 1..5 loop c := c || substr(letters, 1 + floor(random() * 20)::int, 1); end loop;
     exit when not exists (select 1 from rte_rooms where code = c);
   end loop;
-  insert into rte_rooms (code, seed, minutes, crew_count, owner)
-    values (c, floor(random() * 4294967295)::bigint, p_minutes, 0, auth.uid()) returning * into r;
+  insert into rte_rooms (code, seed, minutes, crew_count, owner, game)
+    values (c, floor(random() * 4294967295)::bigint, p_minutes, 0, auth.uid(), left(p_game, 40)) returning * into r;
   insert into rte_crews (code, number) values (c, 0);
   return json_build_object('code', r.code);
 end $$;
@@ -184,7 +184,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform 1 from rte_rooms where code = p_code and owner = auth.uid() and started_at is null for update;
   if not found then raise exception 'Crews can only be changed by the host, before the mission starts'; end if;
-  if p_count not between 1 and 40 then raise exception 'That makes too many crews. The most is 40'; end if;
+  if p_count not between 1 and 100 then raise exception 'That makes too many crews. The most is 100'; end if;
   -- Two steps, so no two people hold the same seat along the way.
   update rte_players p set crew = 0, seat = -1000000 - o.n, vote = null, away = false
     from (select id, row_number() over (order by random()) n from rte_players where code = p_code) o where p.id = o.id;
@@ -254,7 +254,8 @@ language sql stable security definer set search_path = public as $$
       ) order by c.number) from rte_crews c where c.code = r.code and c.number > 0), '[]'::json),
     'players', coalesce((select json_agg(json_build_object(
         'seat', seat, 'name', name, 'away', away, 'vote', vote) order by seat)
-      from rte_players where code = r.code and crew = p_crew), '[]'::json),
+      -- A full waiting room is long, so it sends only the newest arrivals. 'waiting' has the total.
+      from (select seat, name, away, vote from rte_players where code = r.code and crew = p_crew order by seat desc limit 60) q), '[]'::json),
     'log', coalesce((select json_agg(l order by l.id) from (
         select id, name, kind, body from rte_log
         where code = r.code and crew = p_crew order by id desc limit 60) l), '[]'::json)
@@ -351,7 +352,7 @@ declare p rte_players; c rte_crews;
 begin
   select * into p from rte_players where id = p_id;
   c := rte_active(p);
-  if c.code is null or c.stage <> 3 or p_site not between 0 and 2 then return; end if;
+  if c.code is null or c.stage <> 3 or p_site not between 0 and 20 then return; end if;
   update rte_players set vote = p_site where id = p_id;
   perform rte_tally(p);
 end $$;
@@ -380,9 +381,9 @@ do $$ begin
   revoke execute on function rte_reset_crews(text, text, int) from anon, authenticated;
   revoke execute on function rte_need_organizer() from anon, authenticated;
   -- Hosting needs a login.
-  revoke execute on function rte_create(int), rte_my_room(), rte_close(text), rte_start(text), rte_split(text, int),
+  revoke execute on function rte_create(int, text), rte_my_room(), rte_close(text), rte_start(text), rte_split(text, int),
     rte_open_rooms(text, int), rte_move(text, int, int, int), rte_roster(text) from public, anon;
-  grant execute on function rte_create(int), rte_my_room(), rte_close(text), rte_start(text), rte_split(text, int),
+  grant execute on function rte_create(int, text), rte_my_room(), rte_close(text), rte_start(text), rte_split(text, int),
     rte_open_rooms(text, int), rte_move(text, int, int, int), rte_roster(text) to authenticated;
   -- Players only need a room code.
   grant execute on function rte_find(text), rte_join(text, text), rte_pick(uuid, int), rte_view(uuid), rte_state(text, int),

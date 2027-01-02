@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Team games</title>
-<meta name="claude:search" content="The front page of a site of story games for online teams. People log in or create an account to host, join a game with a room code and no account, and pick a game from the shelf. Drawn like a graphic novel in plum, coral and mint. The first game is Return to Earth.">
+<title>Plot Together</title>
+<meta name="claude:search" content="The front page of Plot Together, a site of story games for online teams. People log in or create an account to host, join a game with a room code and no account, and pick a game from the shelf. Drawn like a graphic novel in plum, coral and mint. The first game is Return to Earth.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Shantell+Sans:wght@400;600;800&display=swap">
 <style>
@@ -37,6 +37,7 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 #doorArt{position:absolute;inset:0}#doorArt svg{height:100%}
 #door>.wide{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:40px;padding-block:32px 40px;align-items:center;min-height:min(88vh,760px)}
 #door h1{align-self:start;font-size:clamp(44px,7.4vw,92px);line-height:.96;color:var(--white);-webkit-text-stroke:clamp(6px,1vw,14px) var(--ink);paint-order:stroke fill}
+#door h1 small{display:block;margin-top:.5em;font-size:.36em;line-height:1.1;-webkit-text-stroke-width:clamp(5px,.7vw,9px)}
 #cards{display:grid;gap:16px}.box{background:var(--white);border:6px solid var(--ink);padding:20px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;margin:-20px -20px 18px}.tabs button{border:0;border-bottom:var(--line);background:#e4d9ea;min-height:56px}.tabs button+button{border-left:var(--line)}.tabs [aria-selected=true]{background:var(--white);border-bottom-color:var(--white)}
 #codeForm{background:var(--mint)}#codeForm .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;width:100%;align-items:end}#code{text-transform:uppercase;letter-spacing:.12em;font-weight:800}
@@ -44,7 +45,7 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 #hello form{grid-template-columns:minmax(0,150px) auto auto;align-items:center;gap:10px;color:var(--ink)}
 @media(max-width:900px){#door>.wide{grid-template-columns:minmax(0,1fr);gap:20px;min-height:0}#door h1{padding-bottom:clamp(120px,34vw,240px)}#doorArt{bottom:auto;height:clamp(300px,74vw,560px)}}
 </style>
-<header id="door"><div id="doorArt"></div><div class="wide"><h1>Story games<br>for online<br>teams</h1>
+<header id="door"><div id="doorArt"></div><div class="wide"><h1>Plot<br>Together<small>Story games for online teams</small></h1>
   <div id="cards">
     <div class="box" id="account">
       <div class="tabs" role="tablist"><button role="tab" id="tabIn" aria-selected="true" aria-controls="loginForm">Log in</button><button role="tab" id="tabNew" aria-selected="false" aria-controls="newForm">Create account</button></div>
@@ -69,6 +70,7 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 
 <style>
 #watch{background:var(--coral);border-bottom:8px solid var(--ink)}#watch .wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:28px;align-items:center;padding-block:32px}#watch p{margin-top:12px;font-weight:600}video{display:block;width:100%;aspect-ratio:16/9;background:var(--plum);border:6px solid var(--ink)}@media(max-width:800px){#watch .wide{grid-template-columns:minmax(0,1fr);gap:16px}}
+#show{width:min(960px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:16px 20px 20px;background:var(--white);color:var(--ink);border:6px solid var(--ink)}#show::backdrop{background:#1c0b2bd9}#show .bar{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}#show video{margin:14px 0;max-height:calc(100dvh - 230px)}#show .err{margin-bottom:14px}
 #shelf{padding-block:36px 56px}#shelf>h2{margin-bottom:20px}
 #open{background:var(--peach);border:6px solid var(--ink);padding:16px 20px;margin-bottom:22px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}#open b{font-size:20px}
 #games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:22px}
@@ -78,7 +80,8 @@ form,.stack{display:grid;gap:14px;justify-items:start}
 .next{background:var(--orchid);color:var(--white);justify-content:center;align-items:center;text-align:center;padding:40px 24px;gap:12px;min-height:260px}
 footer{background:var(--plum);color:var(--white);padding:26px 0}
 </style>
-<section id="watch"><div class="wide"><div><h2>See how it works in under a minute</h2><p>From two people on a call to eighty, here is how a team plays Return to Earth.</p></div><video id="film" controls playsinline preload="metadata" poster="how-it-works.jpg" aria-label="How Return to Earth works, a 49 second video with captions"><source src="how-it-works.mp4" type="video/mp4"></video></div></section>
+<section id="watch"><div class="wide"><div><h2>How it all works</h2><p>Getting started, running a game for your team, and joining one, in just over a minute.</p></div><video id="film" controls playsinline preload="metadata" poster="how-site.jpg" aria-label="How the site works, a 61 second video with captions"><source src="how-site.mp4" type="video/mp4"></video></div></section>
+<dialog id="show" aria-labelledby="showName"><div class="bar"><h2 id="showName"></h2><button type="button" id="showClose">Close</button></div><video id="showFilm" controls playsinline></video><p class="err" id="showErr" role="alert"></p><div class="bar"><p>Each person sees different clues, so the only way through is to talk.</p><a class="btn go" id="showTry">Try the game</a></div></dialog>
 <main class="wide" id="shelf"><h2 id="pick">Pick a game</h2>
   <div id="open" hidden><b id="openText"></b><a class="btn go" id="openGo">Go to your room</a></div>
   <div id="games"></div></main>
@@ -87,6 +90,9 @@ footer{background:var(--plum);color:var(--white);padding:26px 0}
 <script src="config.js"></script>
 <script src="mission.js"></script>
 <script src="art.js"></script>
+<script src="toast-art.js"></script>
+<script src="city-art.js"></script>
+<script src="heist-art.js"></script>
 <script src="backend.js"></script>
 <script src="games.js"></script>
 <script src="hub.js"></script>

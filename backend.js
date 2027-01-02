@@ -164,7 +164,7 @@
     }
     return {
       live: true, host: !me, code, crew: null, seat: null,
-      watch(fn) { listener = fn; refresh(); timer = setInterval(refresh, me ? 4000 : 2500); },
+      watch(fn) { listener = fn; refresh(); timer = setInterval(refresh, me ? 4000 + Math.random() * 1000 : 2500); } /* spread out, so 200 screens don't all ask at once */,
       stop() { stopped = true; clearInterval(timer); if (channel) channel.unsubscribe(); },
       split: size => host('rte_split', { p_size: size }),
       openRooms: count => host('rte_open_rooms', { p_count: count }),
@@ -183,9 +183,9 @@
   const KEY = 'rte-practice';
   function practice(saved) {
     const s = saved || {
-      seed: Math.floor(Math.random() * 4294967295), minutes: 20, start: null, id: 0,
+      game: Game.id, seed: Game.newSeed ? Game.newSeed() : Math.floor(Math.random() * 4294967295), minutes: 20, start: null, id: 0,
       crew: { number: 1, name: null, splits: [], hints_used: 0, stage: 0, penalty: 0, misses: 0, hints: 0, choice: null, finished: null, size: 3 },
-      players: [{ seat: 0, name: 'You' }, { seat: 1, name: 'Reyes', bot: true }, { seat: 2, name: 'Lindqvist', bot: true }],
+      players: [{ seat: 0, name: 'You' }, { seat: 1, name: Game.bots[0], bot: true }, { seat: 2, name: Game.bots[1], bot: true }],
       log: []
     };
     let listener = () => {};
@@ -227,21 +227,21 @@
   practice.saved = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } };
   practice.clear = () => { try { localStorage.removeItem(KEY); } catch (e) { /* nothing saved */ } };
 
-  // A made-up room of 80 people for trying the host dashboard.
+  // A made-up room of 200 people for trying the host dashboard.
   // Once started, the race runs 20 times faster than real life.
   function sample() {
     const FIRST = ['Ana', 'Ben', 'Chidi', 'Dana', 'Eli', 'Farah', 'Gus', 'Hana', 'Ivan', 'Jo', 'Kofi', 'Lena', 'Mei', 'Noor', 'Omar', 'Priya', 'Quinn', 'Rosa', 'Sven', 'Tia'];
-    const people = Array.from({ length: 80 }, (_, i) => `${FIRST[i % 20]} ${'KMRT'[Math.floor(i / 20)]}.`);
-    const seed = 3000, quality = Mission.build(seed).stages[3].quality, opened = Date.now();
+    const people = Array.from({ length: 200 }, (_, i) => `${FIRST[i % 20]} ${'BDFGKLMRTW'[Math.floor(i / 20)]}.`);
+    const seed = 3000, built = Game.build(seed), opened = Date.now();
     let mode = 'hall', crews = [], started = null, sorted = 0, timer, listener = () => {};
     const mix = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    const here = () => people.slice(0, Math.min(80, Math.ceil((Date.now() - opened) / 50)));
+    const here = () => people.slice(0, Math.min(200, Math.ceil((Date.now() - opened) / 20)));
     function plan(i) {
       const r = (lo, hi) => Math.round(lo + Math.random() * (hi - lo)), a = r(120, 300), b = a + r(110, 260), c = b + r(150, 330);
       return { splits: [a, b, c], end: i % 7 === 5 ? null : c + r(50, 150), how: ['safe', 'safe', 'rough', 'safe', 'lost', 'lost', 'safe'][i % 7], misses: [r(0, 1), r(0, 2), r(0, 1)], hints: [0, r(0, 1), r(0, 1)] };
     }
     function state() {
-      const now = started === null ? null : (Date.now() - started) / 1000 * 20, named = (Date.now() - sorted) / 1100;
+      const now = started === null ? null : (Date.now() - started) / 1000 * 20, named = (Date.now() - sorted) / 440;
       const waiting = mode === 'hall' ? here() : [];
       return {
         code: 'SMPLE', seed, minutes: 20, mode, elapsed: now, waiting: waiting.length, players: [], log: [],
@@ -250,15 +250,15 @@
           const p = c.plan, landed = now !== null && p.end !== null && p.end <= now, solved = now === null ? [] : p.splits.filter(s => s <= now), n = landed ? 3 : solved.length;
           const sum = list => list.slice(0, n).reduce((x, y) => x + y, 0), misses = sum(p.misses), hints = sum(p.hints);
           return { number: i + 1, name: named > i + 1 || now !== null ? c.name : null, size: c.people.length, stage: landed ? 4 : solved.length, splits: solved, misses, hints: 0, hints_used: hints,
-            penalty: misses * 45 + hints * 60, choice: landed ? quality.indexOf(p.how) : null, finished: landed ? p.end : null };
+            penalty: misses * 45 + hints * 60, choice: landed ? Game.choiceFor(built, p.how) : null, finished: landed ? p.end : null };
         })
       };
     }
     const send = () => listener(state(), null);
     function reset(to, count) {
-      const names = mix(window.CREW_NAMES);
+      const names = mix(Game.crewNames);
       mode = to; sorted = Date.now();
-      crews = Array.from({ length: count }, (_, i) => ({ name: names[i % names.length], people: [], plan: plan(i) }));
+      crews = Array.from({ length: count }, (_, i) => ({ name: names[i % names.length] + (i < names.length ? '' : ` ${Math.floor(i / names.length) + 1}`), people: [], plan: plan(i) }));
       mix(here()).forEach((p, i) => crews[i % count].people.push(p));
       send();
     }
@@ -276,6 +276,5 @@
     };
   }
 
-  window.CREW_NAMES = ['The Night Owls', 'Zero Gravity Club', 'Orbit Happens', 'Space Cadets', 'The Loose Screws', 'Meteor Dodgers', 'Snack Module', 'The Spare Parts', 'Moon Shift', 'Cosmic Interns', 'Duct Tape Heroes', 'Last Known Signal', 'Airlock Holmes', 'The Soft Landings', 'Planet of the Snacks', 'Oxygen Optional'];
   window.Backend = { ready, login, rpc, live, practice, sample };
 })();

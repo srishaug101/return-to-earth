@@ -1,4 +1,4 @@
-// Every sound is made in code, so there are no audio files to load.
+// Sounds are made in code, except for the recordings a game brings with Sound.clips (see the -sounds.js files).
 //   Sound.play(name)  - a short effect
 //   Sound.scene(name) - an intro scene, which keeps going until the next one or Sound.stop()
 (function () {
@@ -21,9 +21,11 @@
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    Object.values(clips).forEach(unpack);
   }
   // Phones only allow sound after a tap, so every tap makes sure it is on.
-  addEventListener('pointerdown', () => { try { wake(); } catch (e) { /* no audio here */ } });
+  // iPhones and iPads count the end of the tap, not the start.
+  ['pointerdown', 'touchend', 'click'].forEach(kind => addEventListener(kind, () => { try { wake(); } catch (e) { /* no audio here */ } }, true));
 
   function shape(node, bus, at, dur, vol, attack) {
     const g = ctx.createGain();
@@ -52,6 +54,45 @@
     n.connect(f);
     shape(f, bus, t, dur, vol, attack);
     n.start(t, Math.random()); n.stop(t + dur + .05);
+  }
+  // Recorded sounds: { name: { mp3: base64, loop: [from, to] in seconds } }. Unpacked on the first tap, so they start on time.
+  const clips = {}, waiting = {};
+  // The recordings can still be downloading when a story starts, so wait for the one that is needed.
+  const fetched = name => clips[name] ? Promise.resolve(clips[name]) : new Promise(go => (waiting[name] = waiting[name] || []).push(go));
+  const unpack = c => c.ready || (c.ready = ctx.decodeAudioData(Uint8Array.from(atob(c.mp3), x => x.charCodeAt(0)).buffer));
+  function clip(bus, name, at, vol, fade = .01) {
+    const due = ctx.currentTime + at;
+    fetched(name).then(c => unpack(c).then(sound => {
+      if (bus !== scene) return; // the player has moved on
+      const n = ctx.createBufferSource(), g = ctx.createGain(), t = Math.max(due, ctx.currentTime);
+      n.buffer = sound;
+      if (c.loop) { n.loop = true; [n.loopStart, n.loopEnd] = c.loop; }
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + fade);
+      n.connect(g).connect(bus); n.start(t); bus.clips.push(n);
+    })).catch(() => { /* sound is optional */ });
+  }
+  // A background that carries on without a break while each new scene asks for it. from = where in the recording to begin.
+  const beds = {};
+  let wanted = {};
+  function bed(name, vol, from = 0, fade = 1.2) {
+    wanted[name] = true;
+    const t = ctx.currentTime, old = beds[name];
+    if (old) { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(vol, t, .4); return; }
+    const g = beds[name] = ctx.createGain();
+    g.gain.value = 0; g.gain.setTargetAtTime(vol, t, fade / 3); g.connect(master);
+    fetched(name).then(c => unpack(c).then(sound => {
+      if (beds[name] !== g) return;
+      const n = g.from = ctx.createBufferSource();
+      n.buffer = sound; n.loop = true; [n.loopStart, n.loopEnd] = c.loop;
+      n.connect(g); n.start(0, c.loop[0] + from);
+    })).catch(() => { /* sound is optional */ });
+  }
+  function clearBeds(keep) {
+    Object.keys(beds).filter(k => !keep[k]).forEach(k => {
+      const g = beds[k], t = ctx.currentTime; delete beds[k];
+      g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .12);
+      setTimeout(() => { if (g.from) g.from.stop(); g.disconnect(); }, 900);
+    });
   }
   const LONG = 40; // seconds of background in each scene
   const powerDown = (b, at) => { tone(b, 'sawtooth', 420, 28, at, 1.6, .2, .02, 900); tone(b, 'triangle', 840, 40, at, 1.4, .14); };
@@ -121,7 +162,7 @@
     scene = null;
     old.gain.setValueAtTime(old.gain.value, t);
     old.gain.linearRampToValueAtTime(0, t + .3);
-    setTimeout(() => old.disconnect(), 400);
+    setTimeout(() => { old.clips.forEach(n => n.stop()); old.disconnect(); }, 400);
   }
 
   window.Sound = {
@@ -129,13 +170,24 @@
     scene(name) {
       try {
         wake(); stop();
-        scene = ctx.createGain();
+        scene = ctx.createGain(); scene.clips = [];
         scene.connect(master);
+        wanted = {};
         SCENES[name](scene);
+        clearBeds(wanted);
       } catch (e) { /* sound is optional */ }
     },
-    stop() { try { stop(); } catch (e) { /* sound is optional */ } },
+    // A game can bring its own scenes and effects, made from the same parts.
+    add(make) { const more = make({ tone, noise, boom, powerDown, siren, LONG, clip, bed }); Object.assign(SCENES, more.scenes); Object.assign(EFFECTS, more.effects); },
+    clips(more) {
+      Object.assign(clips, more);
+      if (ctx) Object.values(more).forEach(unpack);
+      Object.keys(more).forEach(k => { (waiting[k] || []).forEach(go => go(more[k])); delete waiting[k]; });
+    },
+    stop() { try { stop(); if (ctx) clearBeds({}); } catch (e) { /* sound is optional */ } },
     get muted() { return muted; },
+    // True while the browser is holding the sound back until the player taps something.
+    get blocked() { return !muted && !!ctx && ctx.state !== 'running'; },
     toggle() {
       muted = !muted;
       try { localStorage.setItem('rte-muted', muted); } catch (e) { /* private browsing */ }

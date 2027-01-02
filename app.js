@@ -1,5 +1,8 @@
+// The engine every game shares: joining, crews, the dashboard, the clock and the endings.
+// The game itself (window.Game) brings its own puzzles, words, art and sounds. See earth.js and toast.js.
 {
   'use strict';
+  const Art = Game.art, W = Game.words;
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -9,6 +12,8 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private browsing */ } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* nothing to remove */ } }
   };
+  // A seat or an open room saved by another game on this site is left alone.
+  const ours = k => { const v = store.get(k); return v && (v.game || 'return-to-earth') === Game.id ? v : null; };
 
   let hosting = false;  // this organizer is running the current room
   let game = null;      // the backend for the mission in progress
@@ -16,8 +21,6 @@
   let mission = null;   // the mission built from the state's seed
   let receivedAt = 0;   // when it arrived, so the clock can run between updates
   let storySeen = false, page = 0, drawnStage = -1, lastLog = 0, sending = false;
-  let dragging = false; // a finger is on one of the dials or wheels
-  let grip = null;      // which wheel is being dragged, and from where
   let draft = {};       // what this player has picked but not sent
 
   function show(view) {
@@ -29,6 +32,8 @@
 
   // ---------- Sound ----------
   const sound = name => Sound.play(name);
+  // A game can have its own sound for a moment: solving stage n, touching its controls, or an ending.
+  const cue = (when, which) => (Game.cues && Game.cues[when] && Game.cues[when][which]) || { right: 'right', click: 'tick' }[when];
   const muteButtons = document.querySelectorAll('[data-mute]');
   const drawMute = () => muteButtons.forEach(b => { b.textContent = Sound.muted ? 'Unmute' : 'Mute'; });
   muteButtons.forEach(b => { b.onclick = () => { Sound.toggle(); drawMute(); }; });
@@ -49,8 +54,8 @@
   const airLeft = c => state.minutes * 60 - elapsed() - c.penalty;
   const isOver = c => c.finished !== null || airLeft(c) <= 0;
   const active = () => state.players.filter(p => !p.away).map(p => p.seat);
-  const OUTCOME = { safe: 'Home safe', rough: 'Rough landing', lost: 'Ship lost' };
-  const result = c => c.finished === null ? 'lost' : mission.stages[3].quality[c.choice];
+  const OUTCOME = Game.outcome;
+  const result = c => c.finished === null ? 'lost' : Game.result(mission, c.choice);
 
   const crewName = c => c.name || `Crew ${c.number}`;
   // Final order: best landing, then fastest time. During the race: furthest along, then quickest there.
@@ -66,8 +71,12 @@
       `<div class="lane${c.number === game.crew ? ' me' : ''}"><b>${esc(crewName(c))}</b><span>${isOver(c) ? OUTCOME[result(c)] : clock(airLeft(c))}</span><div class="bar"><i style="width:${c.stage * 25}%"></i></div></div>`).join('');
   }
 
-  const drawn = text => esc(text).replace(/\{(\d)\}/g, (_, n) => Art.glyph(+n));
-  const spoken = text => text.replace(/\{(\d)\}/g, (_, n) => `the ${Mission.GLYPHS[n]}`).replace(/^the /, 'The ');
+  const drawn = text => Game.drawn ? Game.drawn(esc(text)) : esc(text);
+  const spoken = text => Game.spoken ? Game.spoken(text) : text;
+  // What a puzzle needs to draw and check itself.
+  // A clue is known once this player holds it, or it has been put on the board.
+  const known = card => Game.deal(mission.stages[crewOf(state).stage].cards, active(), game.seat).includes(card) || state.log.some(l => l.kind === 'say' && l.body === spoken(card.text));
+  const puzzle = crew => ({ n: crew.stage, stage: mission.stages[crew.stage], mission, crew, draft, state, live: game.live, esc, active, known });
 
   // ---------- State arrives ----------
   function receive(next, error) {
@@ -78,7 +87,7 @@
     }
     $('gameErr').textContent = ''; $('hostMsg').textContent = '';
     receivedAt = Date.now();
-    if (!mission || state.seed !== next.seed) mission = Mission.build(next.seed);
+    if (!mission || state.seed !== next.seed) mission = Game.build(next.seed);
     state = next;
     if (state.me) {
       if (game.crew !== null && state.me.crew !== game.crew && state.me.crew) sound('right');
@@ -99,18 +108,18 @@
 
   // Before the mission: first everyone waits together, then each crew sets itself up.
   function drawLobby() {
-    const crew = crewOf(state), n = state.players.length;
+    const crew = crewOf(state), n = crew ? state.players.length : Math.max(state.waiting || 0, state.players.length);
     const picking = !crew && state.mode === 'pick';
-    $('lobbyHead').textContent = !crew ? (picking ? 'Which breakout room are you in?' : 'You are aboard') : crew.name ? `${crew.name}, ready for launch` : game.live ? `You are in Crew ${crew.number}` : 'Meet your crew';
+    $('lobbyHead').textContent = !crew ? (picking ? 'Which breakout room are you in?' : W.aboard) : crew.name ? `${crew.name}, ${W.ready}` : game.live ? `You are in Crew ${crew.number}` : 'Meet your crew';
     $('lobbyDo').textContent = picking ? 'Look at the room name in Teams, then tap the same number here.'
       : !crew ? `${n} ${n === 1 ? 'person is' : 'people are'} here. Your host will split everyone into crews soon. Your crew number will appear on this screen.`
       : !game.live ? 'With a real team, you would be in your own breakout room now. Choose a crew name together, then start.'
       : state.mode === 'pick' ? 'Say hello, then choose a crew name together.' : `Join breakout room ${crew.number} in Teams. Say hello, then choose a crew name together.`;
     put('lobbyRooms', picking ? state.race.map(c => `<button data-pick="${c.number}" ${c.size > 9 ? 'disabled' : ''}>Room ${c.number}<small>${c.size > 9 ? 'Full' : `${c.size} here`}</small></button>`).join('') : '');
-    put('lobbyFolk', picking ? '' : state.players.map(p => `<li>${Art.avatar(p.seat)}${esc(p.name)}</li>`).join(''));
+    put('lobbyFolk', picking ? '' : state.players.map(p => `<li>${Art.avatar(p.seat)}${esc(p.name)}</li>`).join('') + (n > state.players.length ? `<li>and ${n - state.players.length} more</li>` : ''));
     $('lobbyFolk').className = n > 12 ? 'folk many' : 'folk';
     $('lobbyNaming').hidden = !crew;
-    $('lobbyWait').textContent = crew && game.live ? (crew.name ? 'Your host can see that you’re ready and will start the mission for everyone. Keep this page open.' : 'Saving a name tells your host that you’re ready.') : '';
+    $('lobbyWait').textContent = crew && game.live ? (crew.name ? `Your host can see that you’re ready and will start the ${W.mission} for everyone. Keep this page open.` : 'Saving a name tells your host that you’re ready.') : '';
     $('lobbyGo').hidden = game.live;
     show('lobby');
   }
@@ -119,37 +128,60 @@
     if (b) act(() => game.pick(+b.dataset.pick));
   };
   $('suggest').onclick = () => {
-    const names = window.CREW_NAMES.filter(x => x !== $('lobbyName').value);
+    const names = Game.crewNames.filter(x => x !== $('lobbyName').value);
     $('lobbyName').value = names[Math.floor(Math.random() * names.length)];
   };
   $('lobbyGo').onclick = () => game.begin();
 
+  const lastScene = () => (Game.scenes || 3) - 1;
   let played = -1; // the scene whose sound is playing
+  // Phones, and some computers, keep a page silent until the first tap. The story then waits behind a start button, so the first scene is heard from its beginning.
+  let held = false;
+  const starter = document.createElement('button');
+  starter.type = 'button'; starter.id = 'storyStart'; starter.className = 'go'; starter.hidden = true; starter.textContent = 'Start the story';
+  starter.style.cssText = 'position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);font-size:clamp(20px,5vw,30px);white-space:nowrap';
+  $('storyFrame').append(starter);
+  function hold(on) {
+    held = on; starter.hidden = !on;
+    $('storyNext').style.visibility = on ? 'hidden' : '';
+  }
+  function startStory() {
+    hold(false); played = -1; drawStory();
+  }
+  starter.onclick = startStory;
+  // The credit for the voices: on the story when its opening is spoken, and on the video if this page has one. See games.js.
+  if (VOICE_CREDIT) {
+    const line = `<small style="display:block;font:600 14px/1.5 'Shantell Sans',sans-serif">${VOICE_CREDIT}</small>`;
+    if (GAMES.find(g => g.id === Game.id).spoken) $('storyCap').insertAdjacentHTML('afterend', line.replace('display:block;', 'display:block;color:#fff;margin:8px 14px 0;'));
+    const film = document.getElementById('film');
+    if (film) film.closest('.page').querySelector('h2').insertAdjacentHTML('beforeend', line);
+  }
   function drawStory() {
-    const inc = mission.incident;
-    if ($('story').hidden) { page = 0; played = -1; }
+    if ($('story').hidden) { page = 0; played = -1; hold(false); }
+    const scene = Game.scene(mission, page);
     if (played !== page) {
       played = page;
-      Sound.scene(['cruise', mission.key, 'alert'][page]);
+      Sound.scene(scene.sound);
+      if (page === 0) setTimeout(() => { if (played === 0 && !$('story').hidden && Sound.blocked) { Sound.stop(); hold(true); } }, 350);
       const frame = $('storyFrame');
-      frame.style.setProperty('--at', { breach: '.55s', fire: '.92s', flare: '1.67s' }[mission.key]); // lands with the boom
+      frame.style.setProperty('--at', scene.at || '0s'); // the picture shakes with the boom
       frame.className = 'frame'; void frame.offsetWidth;
-      frame.className = `frame ${['', 'hit', 'alarm'][page]}`;
+      frame.className = `frame ${scene.move || ['', 'hit', 'alarm'][page]}`;
     }
-    put('storyArt', page === 0 ? Art.panel('cruise') : page === 1 ? Art.panel(mission.key) : Art.panel('face', 1));
-    $('storyShout').hidden = page !== 2;
-    $('storyShout').textContent = inc.shout;
-    $('storyCap').textContent = inc.story[page];
-    $('storyNext').textContent = page === 2 ? 'Get to work' : 'Next';
+    put('storyArt', scene.art);
+    $('storyShout').hidden = !scene.shout;
+    $('storyShout').textContent = scene.shout || '';
+    $('storyCap').textContent = scene.caption;
+    $('storyNext').textContent = page === lastScene() ? W.begin : 'Next';
     show('story');
   }
   function endStory() {
-    storySeen = true;
+    storySeen = true; hold(false);
     Sound.stop(); sound('work');
     if (game.live) store.set(`rte-story-${game.code}`, true);
     if (game.begin) game.begin(); else render();
   }
-  $('storyNext').onclick = () => { if (page < 2) { page++; drawStory(); } else endStory(); };
+  $('storyNext').onclick = () => { if (page < lastScene()) { page++; drawStory(); } else endStory(); };
   $('storySkip').onclick = endStory;
 
   // ---------- The mission ----------
@@ -158,11 +190,11 @@
     if (drawnStage !== crew.stage) { drawnStage = crew.stage; draft = {}; scrollTo(0, 0); }
     const fresh = state.log.filter(l => l.id > lastLog);
     if (lastLog || fresh.length < 3) for (const l of fresh) {
-      if (l.kind === 'right') { toast('Got it!', 'right'); sound('right'); }
-      if (l.kind === 'wrong') { toast('Wrong. 45 seconds of air gone.', 'wrong'); sound('wrong'); }
+      if (l.kind === 'right') { toast('Got it!', 'right'); sound(cue('right', crew.stage - 1)); }
+      if (l.kind === 'wrong') { toast(W.wrong, 'wrong'); sound('wrong'); }
     }
     if (state.log.length) lastLog = state.log[state.log.length - 1].id;
-    if (!dragging || $('task').querySelector('h2')?.textContent !== Mission.STAGES[crew.stage]) drawTask(crew);
+    if (!Game.dragging || $('task').querySelector('h2')?.textContent !== Game.stages[crew.stage]) drawTask(crew);
     drawCards(crew); drawLog();
     $('raceBox').hidden = state.race.filter(c => c.size).length < 2;
     put('raceTrack', track(state.race));
@@ -175,11 +207,11 @@
   function drawCards(crew) {
     const stage = mission.stages[crew.stage];
     const card = c => `<div class="card"><small>${esc(c.from)}${c.use ? `, for the <b>${c.use}</b>` : ''}</small>${drawn(c.text)}</div>`;
-    const mine = Mission.deal(stage.cards, active(), game.seat);
-    const bots = game.live ? [] : state.players.filter(p => p.bot && Mission.deal(stage.cards, active(), p.seat).some(c => !state.log.some(l => l.name === p.name && l.body === spoken(c.text))));
+    const mine = Game.deal(stage.cards, active(), game.seat);
+    const bots = game.live ? [] : state.players.filter(p => p.bot && Game.deal(stage.cards, active(), p.seat).some(c => !state.log.some(l => l.name === p.name && l.body === spoken(c.text))));
     put('mine', `<h3>Only you can see this</h3>${mine.length ? '<p>Read it out. Your crew has the rest.</p>' : `<p>${
       active().includes(game.seat) ? 'You have no clues this time. Keep track of what everyone says.' : 'Your crew marked you as dropped out. Press “Back again” below to get your clues.'}</p>`}
-      <div class="cards">${mine.map(card).join('')}</div>${bots.length ? `<p>Ask a crewmate. Their answer goes on the crew board.</p><div class="ask">${bots.map(p => `<button data-ask="${p.seat}">${Art.avatar(p.seat)}Ask ${p.name}</button>`).join('')}</div>` : ''}`);
+      <div class="cards">${mine.map(card).join('')}</div>${bots.length ? `<p>Ask a crewmate. Their answer goes on the ${W.board}.</p><div class="ask">${bots.map(p => `<button data-ask="${p.seat}">${Art.avatar(p.seat)}Ask ${p.name}</button>`).join('')}</div>` : ''}`);
   }
 
   function drawLog() {
@@ -188,143 +220,36 @@
     if (atEnd) el.scrollTop = el.scrollHeight;
   }
 
-  // What each dial means and how to work it out from the crew's clues.
-  const RECIPES = {
-    heading: ['Which way to point the ship.', 'Find the star behind Earth. Look up its heading. Add the drift.'],
-    burn: ['How long to fire the engine.', 'Take the fuel in the tank. Subtract what you must keep. Divide by what the engine burns each second.'],
-    angle: ['How steeply to come down.', 'Find your speed. Is that slow, cruising or fast? Look up its angle. Add the extra from the damage report.']
-  };
-  // Dials already proved right by the crew's last try, with their values.
-  function proven() {
-    const last = state.log.filter(l => l.kind === 'wrong' && /^tried \d+°,/.test(l.body)).pop();
-    if (!last) return {};
-    const tried = last.body.match(/\d+/g).map(Number), good = last.body.split('Correct so far:')[1] || '';
-    return Object.fromEntries(DIALS.map(([k, label], i) => [k, good.includes(label.toLowerCase()) ? tried[i] : null]));
-  }
-  const dialText = ([k, label, unit]) => `${label}: ${draft[k] || 0}${unit}${proven()[k] === (draft[k] || 0) ? ' (correct)' : ''}`;
-
-  const DIALS = [['heading', 'Heading', '°', 0, 350, 10, 0], ['burn', 'Burn time', ' seconds', 0, 30, 1, 0], ['angle', 'Entry angle', '°', 0, 15, 1, 0]];
-
-  // The six breaker wheels turn independently, like the numbers on a lock.
-  const wheelFace = g => [g + 5, g, g + 1].map(x => Art.glyph(x % 6)).join('');
-  const wheelName = (i, g) => `Wheel ${i + 1} shows the ${Mission.GLYPHS[g]}`;
-  function checkWheels() {
-    const twice = new Set(draft.order).size < 6;
-    $('breakers').disabled = twice;
-    $('breakers').textContent = twice ? 'A symbol is showing twice' : 'Throw the breakers';
-  }
-  function turnWheel(i, by) {
-    draft.order[i] = (draft.order[i] + by + 6) % 6;
-    const el = $('task').querySelector(`[data-wheel="${i}"]`);
-    el.innerHTML = wheelFace(draft.order[i]);
-    el.setAttribute('aria-label', wheelName(i, draft.order[i]));
-    $('task').shown = null;
-    checkWheels();
-    sound('tick');
-  }
-
   function drawTask(crew) {
-    const n = crew.stage, stage = mission.stages[n], inc = mission.incident;
-    let body = '';
-    if (n === 0) {
-      const tried = state.log.filter(l => l.kind === 'wrong').map(l => l.body);
-      body = `<p>${inc.find}</p><div id="map">${Mission.ROOMS.map((r, i) => `<button data-room="${i}" aria-pressed="${draft.room === i}" class="${draft.room === i ? 'on' : tried.some(t => t.includes(`the ${r}.`)) ? 'no' : ''}">${r}</button>`).join('')}</div>
-        <div class="ends"><span>Tail</span><span>Nose</span></div>
-        <button class="go" data-send ${draft.room === undefined ? 'disabled' : ''}>${draft.room === undefined ? 'Tap a compartment' : `${inc.sealVerb} the ${Mission.ROOMS[draft.room]}`}</button>`;
-    } else if (n === 1) {
-      if (!draft.order) {
-        draft.order = stage.panel.slice();
-        if (draft.order.join() === stage.order.join()) draft.order.reverse(); // never start solved
-      }
-      body = `<p>${inc.power}</p><p>Turn each wheel until the symbols read first to last. Every symbol is used once.</p>
-        <div class="lock">${draft.order.map((g, i) => `<div><button data-turn="${i}" data-by="-1" id="dial-up${i}" aria-label="Wheel ${i + 1} up"><svg viewBox="0 0 20 12"><path d="M3 10l7-7 7 7"/></svg></button>
-          <div class="wheel" data-wheel="${i}" role="img" aria-label="${wheelName(i, g)}">${wheelFace(g)}</div>
-          <button data-turn="${i}" data-by="1" id="dial-down${i}" aria-label="Wheel ${i + 1} down"><svg viewBox="0 0 20 12"><path d="M3 2l7 7 7-7"/></svg></button><b>${i + 1}</b></div>`).join('')}</div>
-        <button class="go" id="breakers" data-send>Throw the breakers</button>`;
-    } else if (n === 2) {
-      body = `<p><b>Your job: set the three dials below, then fire the engine.</b> Each dial has one right number. Your crew’s clues tell you what it is, and each clue says which dial it is for.</p>
-        <p>Work on one dial at a time. If a try is wrong, you’ll see which dials were right.</p>
-        ${DIALS.map(([k, label, unit, lo, hi, step]) => `<div class="dial"><output id="out-${k}">${dialText([k, label, unit])}</output><p>${RECIPES[k][0]} <span>${RECIPES[k][1]}</span></p><button data-dial="${k}" data-by="-${step}" aria-label="${label} down">−</button><input type="range" id="dial-${k}" aria-label="${label}" min="${lo}" max="${hi}" step="${step}" value="${draft[k] || 0}"><button data-dial="${k}" data-by="${step}" aria-label="${label} up">+</button></div>`).join('')}
-        <div id="cockpit">${Art.compass(draft.heading || 0, draft.angle || 0)}</div><p class="ends"><span>Heading</span><span>Entry angle</span></p>
-        <button class="go" data-send>Fire the engine</button>`;
-    } else {
-      const voters = s => state.players.filter(p => p.vote === s && !p.away).map(p => esc(p.name)).join(', ');
-      const need = Math.floor(active().length / 2) + 1;
-      body = `<p>Three places to land. One is safe, one will hurt, and one will destroy the ship.</p>
-        <p class="once">You only get one landing. ${game.live ? `When ${need} of you vote for the same site, it is final.` : 'Your choice is final.'}</p>
-        <div class="sites">${Mission.SITES.map((s, i) => `<button data-site="${i}" aria-pressed="${draft.site === i}" class="${draft.site === i ? 'on' : ''}"><h3>${s}</h3><small>${voters(i) || 'No votes'}</small></button>`).join('')}</div>
-        <button class="go" data-send ${draft.site === undefined ? 'disabled' : ''}>${draft.site === undefined ? 'Tap a landing site' : `${game.live ? 'Vote to land' : 'Land'} at ${Mission.SITES[draft.site]}`}</button>`;
-    }
+    const n = crew.stage, stage = mission.stages[n], p = puzzle(crew);
+    const body = Game.task(p);
     const hints = stage.hints.slice(0, crew.hints).map(h => `<p class="hint">Hint: ${drawn(h)}</p>`).join('');
-    const more = crew.hints < stage.hints.length ? '<button class="plain" data-hint style="justify-self:start">Get a hint for 1 minute of air</button>' : '';
+    const more = crew.hints < stage.hints.length ? `<button class="plain" data-hint style="justify-self:start">${W.hint}</button>` : '';
     const focus = document.activeElement && document.activeElement.id;
-    put('task', `<h2>${Mission.STAGES[n]}</h2>${body}${hints}${more}`);
-    if (n === 1) checkWheels();
+    put('task', `<h2>${Game.stages[n]}</h2>${body}${hints}${more}`);
+    if (Game.drew) Game.drew(p);
     if (focus && focus.startsWith('dial-') && $(focus)) $(focus).focus();
   }
-
-  // Dragging a dial must not redraw the dial being dragged.
-  $('task').addEventListener('input', e => {
-    const k = e.target.id.replace('dial-', '');
-    const d = DIALS.find(x => x[0] === k);
-    if (!d) return;
-    draft[k] = +e.target.value;
-    $(`out-${k}`).textContent = dialText(d);
-    $('cockpit').innerHTML = Art.compass(draft.heading || 0, draft.angle || 0);
-    $('task').shown = null;
-  });
-  $('task').addEventListener('pointerdown', e => {
-    const wheel = e.target.dataset.wheel;
-    grip = wheel === undefined ? null : { i: +wheel, y: e.clientY };
-    dragging = e.target.type === 'range' || Boolean(grip);
-  });
-  addEventListener('pointermove', e => {
-    if (!grip) return;
-    const steps = Math.trunc((grip.y - e.clientY) / 30);
-    if (!steps || !$('breakers')) return;
-    turnWheel(grip.i, steps % 6);
-    grip.y -= steps * 30;
-  });
-  addEventListener('pointerup', () => { dragging = false; grip = null; });
-  addEventListener('pointercancel', () => { dragging = false; grip = null; });
+  if (Game.mount) Game.mount($('task'), () => puzzle(crewOf(state)));
 
   $('task').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset, crew = crewOf(state);
-    if (d.room) draft.room = +d.room;
-    else if (d.turn) return turnWheel(+d.turn, +d.by);
-    else if (d.site) draft.site = +d.site;
-    else if (d.dial) {
-      const [, , , lo, hi, step] = DIALS.find(x => x[0] === d.dial);
-      const span = hi - lo + step, v = (draft[d.dial] || 0) + +d.by;
-      draft[d.dial] = d.dial === 'heading' ? (v + span) % span : Math.min(hi, Math.max(lo, v));
-    } else if ('hint' in d) return act(() => game.hint(crew.stage, crew.hints));
-    else if ('send' in d) return send(crew);
-    sound('tick');
-    const again = b.dataset.dial ? `[data-dial="${d.dial}"][data-by="${d.by}"]` : d.room ? `[data-room="${d.room}"]` : d.site ? `[data-site="${d.site}"]` : null;
+    if ('hint' in d) return act(() => game.hint(crew.stage, crew.hints));
+    if ('send' in d) return send(crew);
+    if (Game.click(d, puzzle(crew)) === 'drawn') return;
+    sound(cue('click', crew.stage));
+    // Redraw, then put the keyboard back on the same button.
+    const again = Array.from(b.attributes).filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${a.value}"]`).join('');
     drawTask(crew);
-    if (again) $('task').querySelector(again).focus({ preventScroll: true });
+    if (again && $('task').querySelector(again)) $('task').querySelector(again).focus({ preventScroll: true });
   });
 
   function send(crew) {
-    const n = crew.stage, s = mission.stages[n];
-    if (n === 0) {
-      const ok = draft.room === s.answer, name = Mission.ROOMS[draft.room];
-      draft = {};
-      return act(() => game.answer(0, ok, ok ? `found it: the ${name}.` : `tried the ${name}. It was fine.`));
-    }
-    if (n === 1) {
-      const right = draft.order.filter((g, i) => g === s.order[i]).length;
-      const names = draft.order.map(g => Mission.GLYPHS[g]).join(', ');
-      return act(() => game.answer(1, right === 6, right === 6 ? 'threw the breakers. The lights are back.' : `tried ${names}. ${right} of 6 in the right place.`));
-    }
-    if (n === 2) {
-      const good = DIALS.filter(([k]) => (draft[k] || 0) === s[k]).map(x => x[1].toLowerCase());
-      const tried = `${draft.heading || 0}°, ${draft.burn || 0} seconds, ${draft.angle || 0}°`;
-      return act(() => game.answer(2, good.length === 3, good.length === 3 ? 'set the course. Earth is dead ahead.' : `tried ${tried}. ${good.length ? `Correct so far: ${good.join(' and ')}.` : 'None of the three is right.'}`));
-    }
-    return act(() => game.vote(draft.site));
+    const sent = Game.send(puzzle(crew));
+    if (sent.clear) draft = {};
+    return act(() => 'vote' in sent ? game.vote(sent.vote) : game.answer(crew.stage, sent.ok, sent.body));
   }
 
   async function act(fn) {
@@ -344,7 +269,7 @@
     const b = e.target.closest('[data-ask]');
     if (!b) return;
     const seat = +b.dataset.ask, name = state.players[seat].name;
-    const card = Mission.deal(mission.stages[crewOf(state).stage].cards, active(), seat).find(c => !state.log.some(l => l.name === name && l.body === spoken(c.text)));
+    const card = Game.deal(mission.stages[crewOf(state).stage].cards, active(), seat).find(c => !state.log.some(l => l.name === name && l.body === spoken(c.text)));
     sound('tick');
     if (card) game.botSay(seat, spoken(card.text));
     $('log').scrollTop = $('log').scrollHeight;
@@ -356,29 +281,31 @@
 
   // ---------- Endings ----------
   function drawEnd(crew) {
-    const how = result(crew), inc = mission.incident, late = crew.finished === null;
+    const how = result(crew), late = crew.finished === null;
     Sound.stop();
     if ($('end').hidden) $('toast').hidden = true;
-    if ($('end').hidden) sound(how === 'lost' ? 'lost' : 'home');
-    put('endArt', Art.panel(how));
-    const landing = mission.stages[3];
+    if ($('end').hidden) sound(cue('end', how) || (how === 'lost' ? 'lost' : 'home'));
     const solved = state.log.filter(l => l.kind === 'right').map(l => `<li><b>${esc(l.name)}</b> ${esc(l.body)}</li>`).join('');
-    const safeSite = Mission.SITES[landing.quality.indexOf('safe')];
-    put('endText', `<h2>${late ? 'Out of air' : OUTCOME[how]}</h2><p style="margin:10px 0 18px;font-size:19px">${late ? 'The air ran out before you could land. You take to the lifeboat and leave the ship behind. A rescue crew finds you nine hours later, with plenty to discuss.' : inc.endings[how]}</p>
-      <div class="facts"><div><b>${late ? '0:00' : clock(state.minutes * 60 - crew.finished - crew.penalty)}</b>air left</div><div><b>${crew.misses}</b>wrong ${crew.misses === 1 ? 'answer' : 'answers'}</div><div><b>${late ? 'None' : Mission.SITES[crew.choice]}</b>landing site</div></div>
-      <ul class="why">${!late && how !== 'safe' ? `<li>The safe site was ${safeSite}. ${inc.damage}</li>` : ''}${solved}</ul>`);
+    const end = Game.ending(mission, crew.choice, how, late);
+    put('endArt', end.art);
+    put('endText', `<h2>${end.title}</h2><p style="margin:10px 0 18px;font-size:19px">${end.text}</p>
+      <div class="facts"><div><b>${late ? '0:00' : clock(state.minutes * 60 - crew.finished - crew.penalty)}</b>${W.left}</div><div><b>${crew.misses}</b>wrong ${crew.misses === 1 ? 'answer' : 'answers'}</div><div><b>${end.choice}</b>${W.choice}</div></div>
+      <ul class="why">${end.why.map(t => `<li>${t}</li>`).join('')}${solved}</ul>`);
     $('endRace').hidden = state.race.filter(c => c.size).length < 2;
     put('endTrack', track(state.race));
     $('endHome').textContent = hosting ? 'Go to the dashboard' : game.live ? 'Leave this crew' : trying ? 'Back to all games' : 'Back to the start';
+    $('endAgain').hidden = game.live;
     show('end');
     if (!game.live) Backend.practice.clear();
   }
+  // Playing alone again always brings a different game.
+  $('endAgain').onclick = () => { game.stop(); solo(); };
   $('endHome').onclick = () => { if (hosting) swap(false); else leave(); };
 
   // ---------- Host ----------
   const numbers = (lo, hi, on) => Array.from({ length: hi - lo + 1 }, (_, i) => `<option${lo + i === on ? ' selected' : ''}>${lo + i}</option>`).join('');
   $('sortSize').innerHTML = numbers(2, 10, 8);
-  $('pickCount').innerHTML = numbers(1, 40, 8);
+  $('pickCount').innerHTML = numbers(1, 50, 8);
   function drawSorting() {
     const people = state.roster.length, size = +$('sortSize').value, sorted = state.mode !== 'hall';
     const crews = Math.min(Math.ceil(people / size), Math.max(1, Math.floor(people / 2)));
@@ -387,7 +314,7 @@
     $('sortGo').textContent = sorted ? 'Shuffle again' : 'Split into crews';
     $('sortGo').className = sorted ? '' : 'go';
     $('sortGo').disabled = !people;
-    $('sortNote').textContent = !people ? 'People appear here as they join.' : `${people} ${people === 1 ? 'person makes' : 'people make'} ${crews} ${crews === 1 ? 'crew' : 'crews'} of ${small === big ? big : `${small} or ${big}`}.${sorted ? ' Shuffling clears the crew names.' : ''}`;
+    $('sortNote').textContent = !people ? 'People appear here as they join.' : `${people} ${people === 1 ? 'person makes' : 'people make'} ${crews} ${crews === 1 ? 'crew' : 'crews'} of ${small === big ? big : `${small} or ${big}`}.${crews > 50 ? ' Teams allows 50 breakout rooms, so choose bigger crews.' : ''}${sorted ? ' Shuffling clears the crew names.' : ''}`;
     keep('moveWho', state.roster.filter(p => p.crew).map(p => `<option value="${p.crew}-${p.seat}">${esc(p.name)} (Crew ${p.crew})</option>`).join(''));
     const from = parseInt($('moveWho').value, 10);
     keep('moveTo', state.race.filter(c => c.number !== from).map(c => `<option value="${c.number}"${c.size > 9 ? ' disabled' : ''}>${c.number} (${c.size} people)</option>`).join(''));
@@ -417,9 +344,9 @@
     const seat = store.get('rte-seat');
     $('hostCode').textContent = state.code;
     $('hostLink').textContent = game.sample ? 'Your invite link appears here' : `${new URL('./', location.href).href}#join-${state.code}`;
-    $('hostHead').textContent = done ? 'Everyone is down' : begun ? 'The mission is under way' : 'Your room is open';
-    put('hostGuide', done ? (!crewed.length ? '<p>Nobody joined this mission.</p>' : result(order[0]) === 'lost' ? '<h2>No ship made it home</h2><p>Every crew is safe in a lifeboat.</p>'
-      : `<h2>${esc(crewName(order[0]))} ${order[0].name && /[^s]s$/.test(order[0].name) ? 'win' : 'wins'}</h2><p>Safe landings come first, then rough ones. Ties go to the fastest time, including penalties.</p>`)
+    $('hostHead').textContent = done ? W.allDone : begun ? W.underWay : 'Your room is open';
+    put('hostGuide', done ? (!crewed.length ? `<p>Nobody joined this ${W.mission}.</p>` : result(order[0]) === 'lost' ? W.nobodyWon
+      : `<h2>${esc(crewName(order[0]))} ${order[0].name && /[^s]s$/.test(order[0].name) ? 'win' : 'wins'}</h2><p>${W.order}</p>`)
       : begun ? '<h3>Share this screen when crews come back</h3><p>The race below updates by itself.</p>'
       : state.mode === 'hall' ? '<h3>Get everyone in</h3><p>Paste the link into the meeting chat. Everyone joins this one room with just their name.</p>'
       : state.mode === 'pick' ? '<h3>People are finding their crews</h3><p>Each person taps the number of their breakout room, then the crew chooses a name.</p>'
@@ -431,19 +358,19 @@
     $('playForm').hidden = Boolean(game.sample || seat || done);
     $('sampleNote').hidden = !game.sample;
     const count = how => crewed.filter(c => isOver(c) && result(c) === how).length;
-    put('tally', begun ? [[crewed.filter(c => !isOver(c)).length, 'still flying'], [count('safe'), 'home safe'], [count('rough'), 'rough landing'], [count('lost'), 'ship lost']].map(([n, t]) => `<span><b>${n}</b>${t}</span>`).join('')
-      : `<span><b>${state.roster.length}</b>people aboard</span>${state.race.length ? `<span><b>${crewed.filter(c => c.name).length}</b>of ${state.race.length} crews ready</span>` : ''}${state.waiting && state.race.length ? `<span><b>${state.waiting}</b>not in a crew yet</span>` : ''}`);
+    put('tally', begun ? [[crewed.filter(c => !isOver(c)).length, W.playing], ...['safe', 'rough', 'lost'].map(how => [count(how), OUTCOME[how].toLowerCase()])].map(([n, t]) => `<span><b>${n}</b>${t}</span>`).join('')
+      : `<span><b>${state.roster.length}</b>${W.people}</span>${state.race.length ? `<span><b>${crewed.filter(c => c.name).length}</b>of ${state.race.length} crews ready</span>` : ''}${state.waiting && state.race.length ? `<span><b>${state.waiting}</b>not in a crew yet</span>` : ''}`);
     const names = n => state.roster.filter(p => p.crew === n).map(p => esc(p.name)).join(', ');
-    $('raceHead').textContent = begun ? 'The race home' : 'Who’s aboard';
-    $('sampleNote').textContent = begun ? 'This is a sample race with made-up crews, running 20 times faster than real life.' : 'This is a sample with 80 made-up people. Split them into crews, then start the race.';
+    $('raceHead').textContent = begun ? W.race : W.who;
+    $('sampleNote').textContent = begun ? 'This is a sample race with made-up crews, running 20 times faster than real life.' : 'This is a sample with 200 made-up people. Split them into crews, then start the race.';
     if (!begun && !state.race.length) put('hostTrack', `<p style="max-width:none">${names(0)}</p>`); else
     put('hostTrack', order.map((c, i) => {
       const ends = c.finished === null ? c.splits : c.splits.concat(c.finished);
-      const parts = ['Damage', 'Power', 'Course', 'Landing'].map((t, k) => `<span>${t}<b>${k < ends.length ? clock(ends[k] - (ends[k - 1] || 0)) : k === c.stage && begun && !isOver(c) ? 'Working' : '–'}</b></span>`).join('');
+      const parts = Game.parts.map((t, k) => `<span>${t}<b>${k < ends.length ? clock(ends[k] - (ends[k - 1] || 0)) : k === c.stage && begun && !isOver(c) ? 'Working' : '–'}</b></span>`).join('');
       const over = begun && isOver(c), how = over && result(c);
       return `<div class="team${seat && seat.crew === c.number ? ' me' : ''}"><span class="rank">${begun ? i + 1 : ''}</span><div><h3>${esc(crewName(c))}</h3><small>${c.name ? `Crew ${c.number}, ` : ''}${c.size} ${c.size === 1 ? 'person' : 'people'}</small></div>
         ${begun ? `<div class="go4"><div class="bar"><i style="width:${c.stage * 25}%"></i></div><div class="parts">${parts}</div></div>` : `<div class="go4">${names(c.number)}</div>`}
-        <div class="state">${!begun ? (!c.size ? 'Empty' : c.name ? '<b class="safe">Ready</b>' : 'Choosing a name') : over ? `<b class="${how}">${OUTCOME[how]}</b><small>${c.finished === null ? 'Ran out of air' : `${clock(c.finished + c.penalty)} with penalties`}</small>` : `<b>${clock(airLeft(c))}</b> air left`}
+        <div class="state">${!begun ? (!c.size ? 'Empty' : c.name ? '<b class="safe">Ready</b>' : 'Choosing a name') : over ? `<b class="${how}">${OUTCOME[how]}</b><small>${c.finished === null ? W.ranOut : `${clock(c.finished + c.penalty)} with penalties`}</small>` : `<b>${clock(airLeft(c))}</b> ${W.left}`}
         ${begun ? `<small>${c.misses} wrong, ${c.hints_used} ${c.hints_used === 1 ? 'hint' : 'hints'}</small>` : ''}</div></div>`;
     }).join(''));
     show('host');
@@ -482,7 +409,7 @@
     const code = game.code;
     try {
       const me = await Backend.rpc('rte_join', { p_code: code, p_name: $('playName').value });
-      store.set('rte-seat', { code, me });
+      store.set('rte-seat', { code, me, game: Game.id });
       kept = null;
       swap(true);
     } catch (err) { $('hostMsg').textContent = err.message; }
@@ -526,7 +453,7 @@
   }
   function unfinished() {
     const saved = Backend.practice.saved();
-    return saved && saved.start && saved.crew && saved.crew.finished === null && (Date.now() - saved.start) / 1000 + saved.crew.penalty < saved.minutes * 60 ? saved : null;
+    return saved && saved.game === Game.id && saved.start && saved.crew && saved.crew.finished === null && (Date.now() - saved.start) / 1000 + saved.crew.penalty < saved.minutes * 60 ? saved : null;
   }
   function home() {
     $('practiceBack').hidden = !unfinished();
@@ -535,18 +462,12 @@
   }
 
   // ---------- Oxygen monitor ----------
-  const LEVELS = [
-    [.5, '', 'steady', null],
-    [.25, 'thin', 'getting thin', 'Half your oxygen is gone.'],
-    [.1, 'low', 'low', 'Only a quarter of your oxygen left.'],
-    [0, 'low', 'critical', 'Oxygen critical. Decide now!']
-  ];
+  const LEVELS = Game.levels;
   let airLevel = null, lastPenalty = 0, lastBeep = 0;
   function drawAir(crew, share) {
     const level = LEVELS.findIndex(l => share > l[0]);
     $('air').firstElementChild.style.width = `${share * 100}%`;
-    $('needle').style.transform = `rotate(${share * 180 - 90}deg)`;
-    $('airState').textContent = `${Math.ceil(share * 100)}%, ${LEVELS[level][2]}`;
+    Game.meter(share, airLeft(crew), LEVELS[level][2]);
     $('bar').className = LEVELS[level][1];
     $('game').classList.toggle('critical', level === 3);
     if (airLevel !== null && level > airLevel) { toast(LEVELS[level][3], 'wrong'); sound('air'); }
@@ -568,17 +489,25 @@
     if (isOver(crew)) { if ($('end').hidden || state.race.length > 1) drawEnd(crew); return; }
     const left = airLeft(crew);
     $('clock').textContent = clock(left);
+    if (Game.mood && !$('game').hidden) Game.mood();
     drawAir(crew, left / (state.minutes * 60));
   }
   setInterval(tick, 500);
 
+  // A code for another game on this site: go to that game's page instead.
+  async function elsewhere(code, how) {
+    const id = await Backend.rpc('rte_find', { p_code: code }), other = id !== Game.id && GAMES.find(g => g.id === id);
+    if (other) location.href = `${other.page}#${how}-${code}`;
+    return Boolean(other);
+  }
   $('joinForm').onsubmit = async e => {
     e.preventDefault();
     const code = $('joinCode').value.trim().toUpperCase();
     $('joinErr').textContent = '';
     try {
+      if (await elsewhere(code, 'join')) return;
       const me = await Backend.rpc('rte_join', { p_code: code, p_name: $('joinName').value });
-      store.set('rte-seat', { code, me });
+      store.set('rte-seat', { code, me, game: Game.id });
       enter(Backend.live(code, me));
     } catch (err) { $('joinErr').textContent = err.message; }
   };
@@ -598,7 +527,7 @@
       const code = await Backend.rpc('rte_my_room', {}, true);
       $('hostBack').hidden = !code;
       $('hostBack').textContent = `Go back to room ${code}`;
-      $('hostBack').onclick = () => openRoom(code);
+      $('hostBack').onclick = async () => { if (!await elsewhere(code, 'room')) openRoom(code); };
     } catch (err) {
       if (!Backend.login.email) drawLogin();
       $('hostErr').textContent = err.message;
@@ -608,7 +537,7 @@
     const seat = store.get('rte-seat');
     if (seat && seat.code !== code) store.del('rte-seat');
     hosting = true;
-    store.set('rte-host', { code });
+    store.set('rte-host', { code, game: Game.id });
     enter(Backend.live(code, null));
   }
   async function hostStep(form, fn) {
@@ -622,32 +551,29 @@
   $('hostForm').onsubmit = e => {
     e.preventDefault();
     hostStep(e.target, async () => {
-      const room = await Backend.rpc('rte_create', { p_minutes: +$('hostMinutes').value }, true);
+      const room = await Backend.rpc('rte_create', { p_minutes: +$('hostMinutes').value, p_game: Game.id }, true);
       store.del('rte-seat');
       openRoom(room.code);
     });
   };
+  // A new solo game, straight into the story.
+  function solo() { Backend.practice.clear(); enter(Backend.practice()); game.begin(); }
   $('practiceGo').onclick = () => { Backend.practice.clear(); enter(Backend.practice()); };
   $('practiceBack').onclick = () => { enter(Backend.practice(Backend.practice.saved()), true); };
 
   // ---------- First load ----------
   // The video file is added separately. Without it, the space closes up.
-  $('film').querySelector('source').onerror = () => { $('watch').hidden = true; };
+  if ($('film')) $('film').querySelector('source').onerror = () => { $('watch').hidden = true; };
   $('heroArt').innerHTML = Art.hero();
   $('gauge').innerHTML = Art.gauge;
-  $('howList').innerHTML = [
-    ['breach', 'Something goes wrong. It could be a rock, a fire or a solar storm.'],
-    ['face', 'Everyone sees different clues on their own screen. The only way through is to talk.'],
-    ['cruise', 'Find the damage, restart the power and set a course before the air runs out.'],
-    ['safe', 'Choose where to land. You get one try, and there are three ways it can end.']
-  ].map(([p, t]) => `<li>${Art.panel(p, 2)}<p>${t}</p></li>`).join('');
+  $('howList').innerHTML = Game.how.map(([p, t]) => `<li>${Art.panel(p, 2)}<p>${t}</p></li>`).join('');
   document.querySelectorAll('[data-off]').forEach(el => { el.hidden = Backend.ready; });
   $('practiceBox').classList.toggle('first', !Backend.ready);
   if (!Backend.ready) for (const f of ['joinForm', 'hostForm']) $(f).querySelectorAll('input,select,button').forEach(el => { el.disabled = true; });
   const invited = location.hash.match(/^#join-([a-z]{5})$/i);
   if (invited) $('joinCode').value = invited[1].toUpperCase();
 
-  const seat = store.get('rte-seat'), host = store.get('rte-host');
+  const seat = ours('rte-seat'), host = ours('rte-host');
   const wanted = invited && invited[1].toUpperCase();
   const reopen = location.hash.match(/^#room-([a-z]{5})$/i);
   if (/^#try(ing)?$/.test(location.hash)) {
@@ -656,7 +582,7 @@
     trying = true;
     history.replaceState(null, '', '#trying');
     if (saved) enter(Backend.practice(saved), true);
-    else { Backend.practice.clear(); enter(Backend.practice()); game.begin(); }   // no lobby: straight into the story
+    else solo();
   } else if (Backend.ready && Backend.login.email && reopen) openRoom(reopen[1].toUpperCase());
   else if (Backend.ready && Backend.login.email && host && (!wanted || wanted === host.code)) openRoom(host.code);
   else if (Backend.ready && seat && (!wanted || wanted === seat.code)) enter(Backend.live(seat.code, seat.me));
